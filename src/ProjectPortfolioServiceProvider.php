@@ -4,6 +4,9 @@ namespace ClarionApp\ProjectPortfolio;
 
 use ClarionApp\Backend\ClarionPackageServiceProvider;
 use ClarionApp\ProjectPortfolio\Assistant\AssistantOffering;
+use ClarionApp\ProjectPortfolio\Console\ScanProjectsCommand;
+use ClarionApp\ProjectPortfolio\Scan\MonotonicRunClock;
+use ClarionApp\ProjectPortfolio\Scan\RunClock;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Console\Scheduling\Schedule;
 use RuntimeException;
@@ -15,11 +18,18 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
         parent::register();
 
         $this->mergeConfigFrom(__DIR__.'/../config/project-portfolio.php', 'project-portfolio');
+
+        // R8: the run's clock. One instance per resolution, so each run of
+        // the sweep starts its elapsed time at zero. A test may bind a
+        // stepping clock over this.
+        $this->app->bind(RunClock::class, static fn (): MonotonicRunClock => new MonotonicRunClock());
     }
 
     public function boot(): void
     {
         parent::boot();
+
+        $this->commands([ScanProjectsCommand::class]);
 
         $this->guardConfig();
 
@@ -37,13 +47,19 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
     }
 
     /**
-     * The scheduled portfolio sweep. Empty for now; the sweep is wired up in
-     * a later task. Registered through afterResolving so the callback only
-     * runs once the scheduler is resolved: no query, nothing queued at boot.
+     * The scheduled portfolio sweep (R8, SCAN "Schedule"): one
+     * `project-portfolio:scan` event every minute, `withoutOverlapping`
+     * with the configured mutex window (never the 24-hour default),
+     * in the background (a 45-second run must not delay the node's other
+     * scheduled tasks). Registered through afterResolving so the callback
+     * only runs once the scheduler is resolved: no query at boot.
      */
     private function scheduleSweep(Schedule $schedule): void
     {
-        // The scheduled portfolio sweep is wired up in a later task.
+        $schedule->command(ScanProjectsCommand::class)
+            ->everyMinute()
+            ->withoutOverlapping((int) config('project-portfolio.scan_mutex_minutes', 2))
+            ->runInBackground();
     }
 
     /**

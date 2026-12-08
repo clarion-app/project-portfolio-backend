@@ -3,6 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Git;
 
 use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
+use ClarionApp\ProjectPortfolio\Scan\CheckTimeout;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
@@ -268,14 +269,20 @@ final class GitRunner
         ];
     }
 
-    /** The per-command timeout, bounded by the per-project deadline. */
+    /**
+     * The per-command timeout, bounded by the per-project deadline (R8:
+     * `check_seconds` bounds every git process). When the deadline has
+     * already passed, the check is over: `CheckTimeout` (not
+     * `git_timeout`, which is a single command outliving
+     * `git_timeout_seconds` while the deadline still holds).
+     */
     private function timeoutFor(): float
     {
         $timeout = (float) $this->gitTimeoutSeconds;
         if ($this->deadline !== null) {
             $remaining = $this->deadline - microtime(true);
             if ($remaining <= 0.0) {
-                throw GitFailure::timeout();
+                throw new CheckTimeout();
             }
             $timeout = min($timeout, $remaining);
         }
@@ -298,6 +305,13 @@ final class GitRunner
                 $process->run($callback);
             }
         } catch (ProcessTimedOutException) {
+            // The command was stopped. When the per-project deadline passed
+            // while it ran, the check is over: `CheckTimeout`. When only
+            // the per-command timeout lapsed (the deadline still holds), it
+            // is `git_timeout` (R8).
+            if ($this->deadline !== null && microtime(true) >= $this->deadline) {
+                throw new CheckTimeout();
+            }
             throw GitFailure::timeout();
         } catch (ProcessSignaledException) {
             throw GitFailure::failed();

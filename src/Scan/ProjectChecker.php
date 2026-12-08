@@ -44,8 +44,14 @@ final class ProjectChecker
 
         $path = (string) $row->path;
 
-        // 1. The stored path is inside the allowed roots.
-        if (!AllowedRoots::contains($path)) {
+        // 1. The stored path is inside the allowed roots. The path is
+        // resolved first (DM U3: "including through a symlinked root"): a
+        // path that is a link resolves to its target, so a link to an
+        // allowed directory is contained and the lstat below records it as
+        // relocated. A path that is absent does not resolve; it is not
+        // outside the roots, it is missing (step 2).
+        $real = realpath($path);
+        if ($real !== false && !AllowedRoots::contains($real)) {
             return ScanOutcome::error('outside_allowed');
         }
 
@@ -129,9 +135,10 @@ final class ProjectChecker
         }
         self::within($deadline);
 
-        $commits7d = $state['oid'] !== null ? $runner->commitCount($path, $repo, time() - 7 * 86400) : null;
+        $nowTs = now()->getTimestamp();
+        $commits7d = $state['oid'] !== null ? $runner->commitCount($path, $repo, $nowTs - 7 * 86400) : null;
         self::within($deadline);
-        $commits30d = $state['oid'] !== null ? $runner->commitCount($path, $repo, time() - 30 * 86400) : null;
+        $commits30d = $state['oid'] !== null ? $runner->commitCount($path, $repo, $nowTs - 30 * 86400) : null;
         self::within($deadline);
 
         $list = $runner->lsFiles($path, $repo, SecretPatterns::pathspecs());
@@ -241,11 +248,11 @@ final class ProjectChecker
     {
         $firstSeenTs = $record->first_seen_at !== null
             ? $record->first_seen_at->getTimestamp()
-            : time();
+            : now()->getTimestamp();
         $previousTs = $record->last_change_at !== null
             ? $record->last_change_at->getTimestamp()
             : $firstSeenTs;
-        $now = time();
+        $now = now()->getTimestamp();
 
         if ($row->fingerprint === null) {
             // First check.
@@ -296,7 +303,7 @@ final class ProjectChecker
     {
         $firstSeenTs = $record->first_seen_at !== null
             ? $record->first_seen_at->getTimestamp()
-            : time();
+            : now()->getTimestamp();
         $previousTs = $record->last_change_at !== null
             ? $record->last_change_at->getTimestamp()
             : $firstSeenTs;
@@ -314,7 +321,7 @@ final class ProjectChecker
         // Later change.
         return ($facts['newestMtimeTs'] !== null && $facts['newestMtimeTs'] > $previousTs)
             ? $facts['newestMtimeTs']
-            : time();
+            : now()->getTimestamp();
     }
 
     /**

@@ -147,6 +147,39 @@ class PortfolioLengthTest extends RealDatabaseTestCase
         }
     }
 
+    public function test_the_longest_error_sentence_is_stored_by_a_real_failure(): void
+    {
+        $this->assertReady();
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('running as root; a mode-000 directory is still readable');
+        }
+
+        $fixtures = new ProjectFixtures();
+        try {
+            $dir = $fixtures->gitRepo('repo');
+            $this->app['config']->set('project-portfolio.allowed_roots', $dir);
+            $user = $this->makeRealUser();
+
+            $response = $this->actingAs($user)->post('/api/clarion-app/project-portfolio/projects', ['path' => $dir]);
+            $response->assertStatus(201, $response->getContent());
+            $projectId = $response->json('id');
+
+            $fixtures->chmod000($dir); // the check now fails unreadable
+            $this->workQueueOnce();
+
+            $row = DB::table('project_portfolio_locations')->where('node_id', self::NODE_A)->where('project_id', $projectId)->first();
+            $this->assertSame('unreadable', $row->error_code, 'the real failure is unreadable');
+            $this->assertSame(
+                'The operating system account that runs Clarion background work cannot read that directory.',
+                $row->error_message,
+                'the longest error sentence is stored on strict MariaDB'
+            );
+            $this->assertSame(90, strlen((string) $row->error_message), 'the longest error sentence is 90 characters');
+        } finally {
+            $fixtures->cleanup();
+        }
+    }
+
     // ------------------------------------------------------------------
 
     /** One real queue worker takes one job off the database queue. */

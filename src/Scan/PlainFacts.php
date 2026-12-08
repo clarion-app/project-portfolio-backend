@@ -17,7 +17,7 @@ final class PlainFacts
     public static function of(array $files): array
     {
         $newestMtimeTs = null;
-        $now = time();
+        $now = now()->getTimestamp();
 
         foreach ($files as $file) {
             $mtime = min($file['mtime'], $now);

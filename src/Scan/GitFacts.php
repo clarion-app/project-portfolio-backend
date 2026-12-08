@@ -34,7 +34,7 @@ final class GitFacts
     ): array {
         $state = (new StatusParser())->parse($statusRaw);
         $entries = $state['entries'];
-        $now = time();
+        $now = now()->getTimestamp();
 
         $uncommittedMtimeTs = null;
         foreach ($entries as $entry) {
