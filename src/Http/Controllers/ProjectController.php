@@ -3,6 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Http\Controllers;
 
 use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
+use ClarionApp\ProjectPortfolio\Http\Requests\MoveProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Resources\ProjectResource;
 use ClarionApp\ProjectPortfolio\Models\Project;
@@ -13,6 +14,7 @@ use ClarionApp\ProjectPortfolio\Portfolio\PathChecks;
 use ClarionApp\ProjectPortfolio\Portfolio\PathRefusal;
 use ClarionApp\ProjectPortfolio\Portfolio\ProjectActions;
 use ClarionApp\ProjectPortfolio\Portfolio\ProjectAdder;
+use ClarionApp\ProjectPortfolio\Portfolio\ProjectMover;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -146,6 +148,38 @@ class ProjectController
         ProjectActions::remove($project);
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * POST /projects/{id}/move — move the project to this node, or point it
+     * at another directory on this node (research R16). The add order: the
+     * request rule (invalid), the node id, the owner-scoped lookup (404),
+     * the add path checks, then the move's own refusals (already_held_here,
+     * already_added). 202 with the resource, the check queued.
+     */
+    public function move(MoveProjectRequest $request, string $id): JsonResponse
+    {
+        $nodeId = NodeIdentity::current();
+        if ($nodeId === null) {
+            return self::refusal(PathRefusal::NodeNotConfigured);
+        }
+
+        $this->find($request, $id);
+
+        [$refusal, $realPath] = PathChecks::check($nodeId, (string) $request->input('path'));
+        if ($refusal !== null) {
+            return self::refusal($refusal);
+        }
+
+        try {
+            $project = ProjectMover::move($nodeId, $request->user()->id, $id, $realPath);
+        } catch (ActionRefusal $e) {
+            return self::conflict($e->reason);
+        } catch (AlreadyAddedRefusal) {
+            return self::refusal(PathRefusal::AlreadyAdded);
+        }
+
+        return response()->json(new ProjectResource($project), 202);
     }
 
     /** Owner-scoped lookup: another user's, a trashed one and an unknown id all 404. */

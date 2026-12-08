@@ -93,14 +93,21 @@ class ScanClaimConcurrencyTest extends RealDatabaseTestCase
             $fixtures->cleanup();
         }
 
-        // Each project is checked once (one status call per project).
-        foreach ($logPaths as $log) {
-            $content = is_file($log) ? (string) file_get_contents($log) : '';
-            $this->assertSame(
-                1,
-                substr_count($content, 'status --porcelain'),
-                'each project is checked once (the claim is a row lock on the real engine)'
-            );
+        // Each project is checked once (one status call per project). The
+        // wrapper logs are removed whether or not the assertions pass.
+        try {
+            foreach ($logPaths as $log) {
+                $content = is_file($log) ? (string) file_get_contents($log) : '';
+                $this->assertSame(
+                    1,
+                    substr_count($content, 'status --porcelain'),
+                    'each project is checked once (the claim is a row lock on the real engine)'
+                );
+            }
+        } finally {
+            foreach ($logPaths as $log) {
+                @unlink($log);
+            }
         }
     }
 

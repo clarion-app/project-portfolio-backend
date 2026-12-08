@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Http;
 
+use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\Test;
@@ -178,5 +179,49 @@ class OtherNodeTest extends TestCase
         $this->actingAs($user)->get($this->api('/projects/'.$id));
 
         $this->assertSame([], $writes, 'a GET of list and show performs no write');
+    }
+
+    // ------------------------------------------------------------------
+    // Q-N1 rest (T092): a replicated stale row naming another node while this
+    // node holds the stronger claim → held_here true and node_id = this node;
+    // Move here with the same path refused 409 already_held_here on the holder.
+
+    #[Test]
+    public function a_stale_row_naming_another_node_while_this_node_holds_the_stronger_claim(): void
+    {
+        [$id, $user] = $this->addCheckedOnA();
+
+        $row = $this->locationRow($id, self::NODE_A);
+        $rowEpoch = (int) $row['holder_epoch'];
+
+        // A stale publish: the record now names B (another node) with a lower
+        // epoch than A's row. A's row is HoldsStale (the record shows an older
+        // claim than the one A holds).
+        DB::table('project_portfolio_projects')->where('id', $id)->update([
+            'node_id'      => self::NODE_B,
+            'location_key' => LocationKey::for(self::NODE_B, $this->fixtures->plainDir('code-b')),
+            'holder_epoch' => $rowEpoch - 1,
+        ]);
+
+        $this->asNode(self::NODE_A);
+
+        $show = $this->actingAs($user)->get($this->api('/projects/'.$id));
+        $show->assertStatus(200);
+        $this->assertTrue($show->json('held_here'), 'held_here is true (this node holds the stronger claim)');
+        $this->assertSame(self::NODE_A, $show->json('node_id'), 'node_id is this node (the effective holder)');
+    }
+
+    #[Test]
+    public function a_move_here_with_the_same_path_is_refused_already_held_here_on_the_holder(): void
+    {
+        [$id, $user] = $this->addCheckedOnA();
+        $path = $this->locationRow($id, self::NODE_A)['path'];
+
+        $this->asNode(self::NODE_A);
+
+        $this->assertConflict(
+            $this->actingAs($user)->post($this->api('/projects/'.$id.'/move'), ['path' => $path]),
+            'already_held_here', $path, $user->id, self::NODE_A
+        );
     }
 }

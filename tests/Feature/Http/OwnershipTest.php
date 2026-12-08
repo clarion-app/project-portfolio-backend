@@ -90,6 +90,7 @@ class OwnershipTest extends TestCase
             'pause'  => ['pause', 'post'],
             'resume' => ['resume', 'post'],
             'remove' => ['remove', 'delete'],
+            'move'   => ['move', 'post'],
         ];
     }
 
@@ -106,8 +107,11 @@ class OwnershipTest extends TestCase
         $theirsPath = $label === 'remove' ? '/projects/'.$projectId : '/projects/'.$projectId.'/'.$label;
         $unknownPath = $label === 'remove' ? '/projects/'.Str::uuid() : '/projects/'.Str::uuid().'/'.$label;
 
-        $theirs = $this->actingAs($other)->$method($this->api($theirsPath));
-        $unknown = $this->actingAs($other)->$method($this->api($unknownPath));
+        // The move's request rule and node id come before the lookup (the
+        // add order), so it carries a valid path to reach the 404.
+        $body = $label === 'move' ? ['path' => $this->code] : [];
+        $theirs = $this->actingAs($other)->$method($this->api($theirsPath), $body);
+        $unknown = $this->actingAs($other)->$method($this->api($unknownPath), $body);
 
         $theirs->assertStatus(404);
         $unknown->assertStatus(404);
@@ -122,6 +126,7 @@ class OwnershipTest extends TestCase
             'add'    => ['add'],
             'show'   => ['show'],
             'rename' => ['rename'],
+            'move'   => ['move'],
         ];
     }
 
@@ -134,6 +139,7 @@ class OwnershipTest extends TestCase
             'add'    => $this->post($this->api('/projects'), ['path' => '/some/path']),
             'show'   => $this->get($this->api('/projects/'.Str::uuid())),
             'rename' => $this->patch($this->api('/projects/'.Str::uuid()), ['name' => 'x']),
+            'move'   => $this->post($this->api('/projects/'.Str::uuid().'/move'), ['path' => '/some/path']),
         };
 
         $response->assertStatus(401);

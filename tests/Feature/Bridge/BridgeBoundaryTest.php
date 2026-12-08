@@ -105,6 +105,53 @@ class BridgeBoundaryTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // Q-V4 (T093): a move publishes exactly one item (the holder triple
+    // save); a refused move publishes nothing. (Red until the move lands,
+    // T096; the move is a 501 stub for now.)
+
+    #[Test]
+    public function a_move_publishes_exactly_one_item(): void
+    {
+        $bridge = $this->enableRecordingBridge();
+
+        $dirA = $this->fixtures->plainDir('code');
+        file_put_contents($dirA.'/a.txt', 'a');
+        $user = $this->makeUser();
+        $id = $this->add($dirA, $user);
+        $this->workQueueOnce(); // checks it
+        $bridge->reset();
+
+        // Move it to B (a different directory on the same node is a repoint;
+        // here a new directory). The move's own save publishes exactly one
+        // item (the holder triple); the subsequent check is a separate publish.
+        $dirB = $this->fixtures->plainDir('code-b');
+        $move = $this->actingAs($user)->post($this->api('/projects/'.$id.'/move'), ['path' => $dirB]);
+        $move->assertStatus(202, $move->getContent());
+
+        $payload = $bridge->payloadsFor('project_portfolio_projects');
+        $this->assertCount(1, $payload, 'a move publishes exactly one item (the holder triple save)');
+    }
+
+    #[Test]
+    public function a_refused_move_publishes_nothing(): void
+    {
+        $bridge = $this->enableRecordingBridge();
+
+        $dirA = $this->fixtures->plainDir('code');
+        file_put_contents($dirA.'/a.txt', 'a');
+        $user = $this->makeUser();
+        $id = $this->add($dirA, $user);
+        $this->workQueueOnce(); // checks it
+        $bridge->reset();
+
+        // Move here to the same real path is refused (409 already_held_here).
+        $move = $this->actingAs($user)->post($this->api('/projects/'.$id.'/move'), ['path' => $dirA]);
+        $move->assertStatus(409, $move->getContent());
+
+        $this->assertSame([], $bridge->payloadsFor('project_portfolio_projects'), 'a refused move publishes nothing');
+    }
+
+    // ------------------------------------------------------------------
 
     /**
      * Assert none of the location row's values (the per-node data) appears

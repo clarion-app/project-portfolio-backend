@@ -13,4 +13,5 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api'], 'prefix' => $thi
     Route::post('projects/{id}/pause', [ProjectController::class, 'pause'])->name('projectPortfolio.projects.pause');
     Route::post('projects/{id}/resume', [ProjectController::class, 'resume'])->name('projectPortfolio.projects.resume');
     Route::delete('projects/{id}', [ProjectController::class, 'destroy'])->name('projectPortfolio.projects.remove');
+    Route::post('projects/{id}/move', [ProjectController::class, 'move'])->name('projectPortfolio.projects.move');
 });

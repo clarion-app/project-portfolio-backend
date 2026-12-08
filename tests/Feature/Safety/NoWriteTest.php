@@ -158,6 +158,36 @@ class NoWriteTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // T093: a move away, the old node's clean-up sweep and a move here leave
+    // both directories' snapshots identical (the move is read-only on disk).
+    // Red until the move lands (T096); the move is a 501 stub for now.
+
+    public function test_a_move_away_and_the_old_nodes_clean_up_sweep_leave_both_directories_unchanged(): void
+    {
+        $dirA = $this->fixtures->plainDir('code');
+        file_put_contents($dirA.'/a.txt', 'a');
+        $dirB = $this->fixtures->plainDir('code-b');
+        file_put_contents($dirB.'/b.txt', 'b');
+        $this->allowRoots($dirA, $dirB);
+
+        $user = $this->makeUser();
+        $id = $this->add($dirA, $user);
+        $this->workQueueOnce(); // the add's check
+
+        $beforeA = new DirectorySnapshot($dirA);
+        $beforeB = new DirectorySnapshot($dirB);
+
+        // Move it to a different directory (a move away / repoint).
+        $move = $this->actingAs($user)->post($this->api('/projects/'.$id.'/move'), ['path' => $dirB]);
+        $move->assertStatus(202, $move->getContent()); // the move is accepted
+        $this->workQueueOnce(); // the new directory's first check
+        $this->runScan(); // the old node's clean-up sweep
+
+        $this->assertSame([], $beforeA->diff(new DirectorySnapshot($dirA)), 'the move away and the old node\'s clean-up sweep touch no file on the old directory');
+        $this->assertSame([], $beforeB->diff(new DirectorySnapshot($dirB)), 'the move away touches no file on the new directory');
+    }
+
+    // ------------------------------------------------------------------
 
     private function allow(string ...$dirs): void
     {

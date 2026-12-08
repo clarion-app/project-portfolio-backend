@@ -97,6 +97,39 @@ class AssistantOfferingTest extends TestCase
             'the bare pattern matches the route path in its bare form'
         );
     }
+
+    /**
+     * Q-X1 (T090): the move operation is named explicitly
+     * (`projectPortfolio.projects.move`), has no summary, and its path matches
+     * both denylist patterns.
+     */
+    #[Test]
+    public function the_move_operation_is_named_without_a_summary_and_matches_the_denylist(): void
+    {
+        $this->useBootOrder(self::NODE_ORDER);
+
+        $move = null;
+        foreach ($this->projectPortfolioOperations() as $operation) {
+            if ($operation['operationId'] === 'projectPortfolio.projects.move') {
+                $move = $operation;
+            }
+        }
+
+        $this->assertNotNull($move, 'the move operation is in the generated document');
+        $this->assertSame(self::PACKAGE_PATH.'/projects/{id}/move', $move['path'], 'the move path');
+        $this->assertSame('POST', $move['method'], 'the move is a POST');
+        $this->assertNull($move['summary'], 'the move has no summary (hidden from the assistant)');
+
+        $denylist = config('llm-client.api_denylist');
+        $this->assertTrue(
+            fnmatch('/api/clarion-app/project-portfolio*', '/api/clarion-app/project-portfolio/projects/{id}/move'),
+            'the api-prefixed pattern matches the move path'
+        );
+        $this->assertTrue(
+            fnmatch('/clarion-app/project-portfolio*', '/clarion-app/project-portfolio/projects/{id}/move'),
+            'the bare pattern matches the move path in its bare form'
+        );
+    }
 }
 
 /** A controller the test registers; its docblock summary would be offered

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Carbon\Carbon;
+use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ProjectFixtures;
@@ -140,6 +141,43 @@ class ScanNodeScopeTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // Q-C2 rest (T092): the holder clean-up, before candidates. A Superseded
+    // row is dropped (MoveOldNodeTest); a HoldsStale row is reasserted — the
+    // record's holder triple is restored from this node's row.
+
+    public function test_a_holds_stale_row_is_reasserted_before_candidates(): void
+    {
+        $dir = $this->fixtures->plainDir('code');
+        file_put_contents($dir.'/a.txt', 'a');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // checks it on node A
+
+        $row = $this->locationRow($id, self::NODE_A);
+        $rowEpoch = (int) $row['holder_epoch'];
+        $rowKey = LocationKey::for(self::NODE_A, $dir);
+
+        // A stale publish: the record now names B (another node) with a lower
+        // epoch than A's row. A's row is HoldsStale (the record shows an older
+        // claim than the one A holds).
+        DB::table('project_portfolio_projects')->where('id', $id)->update([
+            'node_id'      => self::NODE_B,
+            'location_key' => LocationKey::for(self::NODE_B, $this->fixtures->plainDir('code-b')),
+            'holder_epoch' => $rowEpoch - 1,
+        ]);
+
+        // A's row is not due (isolate the reassert from a check).
+        $this->makeNotDue($id, self::NODE_A);
+
+        $this->runScan(); // A's next sweep
+
+        $record = $this->projectRow($id);
+        $this->assertSame(self::NODE_A, $record['node_id'], 'the reassert restores the record to A');
+        $this->assertSame($rowKey, $record['location_key'], 'the reassert restores the record\'s location_key');
+        $this->assertSame($rowEpoch, (int) $record['holder_epoch'], 'the reassert restores the record\'s holder_epoch');
+    }
+
+    // ------------------------------------------------------------------
 
     /** Make the given location (on $nodeId) due (next_check_at in the past, claim free). */
     private function makeDue(string $id, string $nodeId): void
@@ -148,6 +186,15 @@ class ScanNodeScopeTest extends TestCase
             ->where('node_id', $nodeId)
             ->where('project_id', $id)
             ->update(['next_check_at' => Carbon::now('UTC')->subMinute()->toDateTimeString(), 'claim_token' => null, 'claimed_until' => null]);
+    }
+
+    /** Make the given location (on $nodeId) not due (next_check_at in the future). */
+    private function makeNotDue(string $id, string $nodeId): void
+    {
+        DB::table('project_portfolio_locations')
+            ->where('node_id', $nodeId)
+            ->where('project_id', $id)
+            ->update(['next_check_at' => Carbon::now('UTC')->addMinutes(15)->toDateTimeString(), 'claim_token' => null, 'claimed_until' => null]);
     }
 
     private function rememberLog(string $dir): void

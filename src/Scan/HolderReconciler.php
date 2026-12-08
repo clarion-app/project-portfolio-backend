@@ -4,31 +4,40 @@ namespace ClarionApp\ProjectPortfolio\Scan;
 
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Portfolio\Holding;
+use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
+use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Illuminate\Support\Facades\DB;
 
 /**
- * SCAN step 2: the holder clean-up, per row, each in its own transaction
- * with the location row and the project row locked. Phase 7 provides the
- * orphan step (project absent or trashed → delete the location row — an
- * orphan after a removal on another node); the `Superseded`, `HoldsStale`
- * and `Holds`-with-higher-record-epoch steps land with the move (a later
- * task).
+ * SCAN step 2: the holder clean-up (research R17), per row, each in its own
+ * transaction with the location row and the project row locked:
  *
- * It deletes database rows only: no file is opened, listed or touched, and
+ * - project absent or trashed → delete the location row (an orphan after a
+ *   removal on another node);
+ * - verdict `Superseded` → delete the location row (the project was moved
+ *   to another node, or repointed here and this row is a leftover);
+ * - verdict `HoldsStale` → reassert: one save of the record's holder triple
+ *   from this node's row (one publish), and the row due now so the stale
+ *   facts are replaced by a check in the same run;
+ * - verdict `Holds` with the record's epoch higher than the row's → raise
+ *   the row's epoch (a per-node write, no publish). This is the only place
+ *   the row's epoch is raised; `Holding::verdict()` is pure (U9).
+ *
+ * It writes database rows only: no file is opened, listed or touched, and
  * no git runs. It does not wait for claims: a check in flight on a row it
  * deleted finds no location at its fence and discards its result.
  *
- * `reconcileRow()` is also called by `ProjectAdder` (and, later,
- * `ProjectMover`) on a `path_hash` collision, so an orphan row never blocks
- * a re-add until the next sweep (U8).
+ * `reconcileRow()` is also called by `ProjectAdder` and `ProjectMover` on a
+ * `path_hash` collision, so an orphan or `Superseded` row never blocks a
+ * re-add or a move until the next sweep (U8).
  */
 final class HolderReconciler
 {
     /**
      * The per-row clean-up. In its own transaction (a savepoint when the
-     * caller is already in one, e.g. the add's transaction) with the
-     * location row and the project row locked: the project absent or
-     * trashed deletes the location row.
+     * caller is already in one, e.g. the add's or the move's) with the
+     * location row and the project row locked.
      */
     public static function reconcileRow(string $nodeId, string $projectId): void
     {
@@ -44,6 +53,30 @@ final class HolderReconciler
             $record = Project::withTrashed()->where('id', $projectId)->lockForUpdate()->first();
             if ($record === null || $record->trashed()) {
                 $row->delete();
+
+                return;
+            }
+
+            switch (Holding::verdict($record, $row, $nodeId)) {
+                case HoldingVerdict::Superseded:
+                    $row->delete();
+                    break;
+
+                case HoldingVerdict::HoldsStale:
+                    $record->node_id = $nodeId;
+                    $record->location_key = LocationKey::for($nodeId, (string) $row->path);
+                    $record->holder_epoch = (int) $row->holder_epoch;
+                    $record->save();
+                    $row->next_check_at = now();
+                    $row->save();
+                    break;
+
+                case HoldingVerdict::Holds:
+                    if ((int) $record->holder_epoch > (int) $row->holder_epoch) {
+                        $row->holder_epoch = (int) $record->holder_epoch;
+                        $row->save();
+                    }
+                    break;
             }
         });
     }
