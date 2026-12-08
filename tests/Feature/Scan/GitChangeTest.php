@@ -156,6 +156,28 @@ class GitChangeTest extends TestCase
         $this->assertSame($published, count($bridge->published), 'a check with no change publishes nothing');
     }
 
+    public function test_a_branch_name_over_255_characters_is_not_a_change_on_every_check(): void
+    {
+        // A valid branch name may exceed the stored 255-character cut (only
+        // each component is limited); the comparison must use the cut value.
+        $bridge = $this->enableRecordingBridge();
+        $dir = $this->fixtures->gitRepo('repo');
+        $long = 'feature/'.str_repeat('a', 200).'/'.str_repeat('b', 100);
+        $this->fixtures->branch($dir, $long);
+        $this->fixtures->checkout($dir, $long);
+        $this->allowRoots($dir);
+        $this->add($dir);
+        $this->workQueueOnce(); // the first check
+        $before = $this->projectRow($this->lastProjectId)['last_change_at'];
+        $published = count($bridge->published);
+
+        Carbon::setTestNow(Carbon::now('UTC')->addMinutes(61));
+        $this->runScan(); // no change on disk
+
+        $this->assertSame($before, $this->projectRow($this->lastProjectId)['last_change_at'], 'an unchanged long branch is not a change');
+        $this->assertSame($published, count($bridge->published), 'and publishes nothing');
+    }
+
     public function test_last_change_at_never_moves_backwards_switching_to_an_older_branch(): void
     {
         $dir = $this->fixtures->gitRepo('repo', null); // an empty repository

@@ -37,7 +37,7 @@ class ProjectResource extends JsonResource
             'name'             => $project->name,
             'directory_name'   => $project->directory_name,
             'kind'             => $project->kind,
-            'languages'        => $project->languages,
+            'languages'        => $project->languages ?? [],
             'manifest'         => self::manifest($project),
             'activity_state'   => ActivityState::of($project->last_change_at, now()),
             'at_risk'          => AtRisk::of($project, now()),

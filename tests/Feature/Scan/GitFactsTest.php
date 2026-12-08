@@ -177,7 +177,7 @@ class GitFactsTest extends TestCase
         $row = $this->projectRow($this->lastProjectId);
         $this->assertNull($row['git_last_commit_at'], 'no last commit for an empty repository');
         $this->assertNull($row['git_last_commit_subject']);
-        $this->assertNull($row['git_branch'], 'an unborn branch has no commit');
+        $this->assertSame('main', $row['git_branch'], 'an unborn branch keeps its name (DM: null only when detached or plain)');
         $this->assertFalse((bool) $row['git_detached']);
         $this->assertSame($row['first_seen_at'], $row['last_change_at'], 'last_change_at is first_seen_at for an empty repository');
 

@@ -27,12 +27,12 @@ class CheckErrorsTest extends TestCase
         'git_missing'        => 'The git program is not available on this node.',
         'git_timeout'        => 'A git command on this project took too long and was stopped.',
         'git_failed'         => 'Git could not read this repository.',
-        'git_unsafe_config'  => 'This repository git configuration is not safe to use.',
-        'git_outside_allowed' => 'This repository data lies outside the allowed locations.',
+        'git_unsafe_config'  => 'This repository\'s git configuration is not safe to use.',
+        'git_outside_allowed' => 'This repository\'s data lies outside the allowed locations.',
         'git_unsafe_command' => 'This git command is not allowed.',
         'outside_allowed'    => 'The project path lies outside the locations this node allows.',
         'relocated'          => 'The project directory was moved or replaced by a link.',
-        'unreadable'         => 'The operating system account that runs Clarion background work cannot read that directory.',
+        'unreadable'         => 'That directory cannot be read. The operating system account that runs Clarion\'s background work needs read access to it.',
         'check_timeout'      => 'Checking this project took too long and was stopped.',
     ];
 
@@ -112,6 +112,36 @@ class CheckErrorsTest extends TestCase
         $this->dueScan();
 
         $this->assertStoredError('unreadable', $dir);
+        // Spec US2 scenario 6: the first check shows the same sentence as the add refusal.
+        $this->assertSame(
+            \ClarionApp\ProjectPortfolio\Portfolio\PathRefusal::Unreadable->message(),
+            $this->locationRow($this->lastProjectId)['error_message'],
+            'the check\'s unreadable sentence is the add refusal\'s',
+        );
+    }
+
+    public function test_a_git_directory_git_cannot_read_is_git_failed_not_plain(): void
+    {
+        // Edge case "repository owned by another account": git reads it or
+        // the project shows a plain error; it never silently turns plain.
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('running as root; a mode-000 directory is still readable');
+        }
+
+        $dir = $this->fixtures->gitRepo('repo');
+        $this->allowRoots($dir);
+        $this->addAndCheck($dir);
+        $this->assertSame('git', $this->projectRow($this->lastProjectId)['kind']);
+
+        chmod($dir.'/.git', 0);
+        try {
+            $this->dueScan();
+        } finally {
+            chmod($dir.'/.git', 0700);
+        }
+
+        $this->assertStoredError('git_failed', $dir);
+        $this->assertSame('git', $this->projectRow($this->lastProjectId)['kind'], 'the kind and facts are kept');
     }
 
     public function test_allowed_roots_narrowed_after_the_add_is_outside_allowed_and_the_project_is_kept(): void
@@ -138,6 +168,26 @@ class CheckErrorsTest extends TestCase
 
         $this->rm($dir); // remove the directory
         $this->fixtures->symlink($this->fixtures->root(), 'repo', $other); // root/repo -> $other (an allowed directory)
+        $this->dueScan();
+
+        $this->assertStoredError('relocated', $dir);
+    }
+
+    public function test_the_directory_replaced_by_a_link_out_of_the_roots_is_relocated_not_outside_allowed(): void
+    {
+        // SCAN steps 1-2: containment is judged on the stored path, so a
+        // folder moved out of the roots and linked back reads "moved".
+        $in = $this->fixtures->root().'/in';
+        mkdir($in.'/repo', 0700, true);
+        file_put_contents($in.'/repo/a.txt', 'a');
+        $dir = $in.'/repo';
+        $outside = $this->fixtures->plainDir('outside');
+        file_put_contents($outside.'/x.txt', 'x');
+        $this->allowRoots($in);
+        $this->addAndCheck($dir);
+
+        $this->rm($dir);
+        $this->fixtures->symlink($in, 'repo', $outside); // in/repo -> $outside (not allowed)
         $this->dueScan();
 
         $this->assertStoredError('relocated', $dir);

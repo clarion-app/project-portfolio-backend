@@ -44,14 +44,14 @@ final class ProjectChecker
 
         $path = (string) $row->path;
 
-        // 1. The stored path is inside the allowed roots. The path is
-        // resolved first (DM U3: "including through a symlinked root"): a
-        // path that is a link resolves to its target, so a link to an
-        // allowed directory is contained and the lstat below records it as
-        // relocated. A path that is absent does not resolve; it is not
-        // outside the roots, it is missing (step 2).
+        // 1. The stored path (the real path recorded when it was added or
+        // moved) is inside the allowed roots (SCAN step 1). It is judged as
+        // stored, not resolved, so a folder moved out of the roots and
+        // linked back is "relocated" (step 2), not outside the roots. When
+        // the root entry is itself the replaced directory, the roots now
+        // resolve through the link (DM U3), so the resolved path counts too.
         $real = realpath($path);
-        if ($real !== false && !AllowedRoots::contains($real)) {
+        if (!AllowedRoots::contains($path) && ($real === false || !AllowedRoots::contains($real))) {
             return ScanOutcome::error('outside_allowed');
         }
 
@@ -91,6 +91,14 @@ final class ProjectChecker
             } catch (GitFailure $e) {
                 if ($e->code() === 'git_outside_allowed') {
                     return ScanOutcome::error('git_outside_allowed');
+                }
+                // A real .git directory that git cannot read (another
+                // account's repository, a corrupt one) is an error on the
+                // project, never a silent switch to plain (spec edge case).
+                // A stray .git file or link that is not a repository is
+                // plain (R4).
+                if (($gitSt['mode'] & 0170000) === 0040000) {
+                    return ScanOutcome::error($e->code());
                 }
                 // git could not confirm $path as the repository root (the
                 // top level is elsewhere, or .git is not a repository):

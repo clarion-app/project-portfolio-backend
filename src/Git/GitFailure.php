@@ -39,13 +39,13 @@ final class GitFailure extends RuntimeException
     /** A filter driver name with characters outside the allowed set. */
     public static function unsafeConfig(): self
     {
-        return new self('git_unsafe_config', 'This repository git configuration is not safe to use.');
+        return new self('git_unsafe_config', "This repository's git configuration is not safe to use.");
     }
 
     /** The git directory, common directory or object alternates lie outside the allowed roots. */
     public static function outsideAllowed(): self
     {
-        return new self('git_outside_allowed', 'This repository data lies outside the allowed locations.');
+        return new self('git_outside_allowed', "This repository's data lies outside the allowed locations.");
     }
 
     /** A command outside the allowlist (a defence-in-depth refusal; it never reaches a check). */

@@ -68,6 +68,7 @@ class AddProjectTest extends TestCase
         $this->assertNull($body['node_name'], 'node_name is null without a local_nodes row');
         $this->assertFalse($body['needs_re_add'], 'needs_re_add is false');
         $this->assertNull($body['activity_state'], 'activity_state is null before the first check');
+        $this->assertSame([], $body['languages'], 'languages is an empty list before the first check (API: always an array; the screens call .length on it)');
 
         $location = $body['location'];
         $this->assertNotNull($location, 'the location object is present when held here');

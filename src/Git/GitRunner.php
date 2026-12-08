@@ -239,20 +239,54 @@ final class GitRunner
             $args[] = $arg;
         }
 
-        // A binary given as a path must exist; a bare name resolves on PATH.
-        if (str_contains($this->gitBinary, '/') && !is_file($this->gitBinary)) {
+        // A binary given as a path must exist; a bare name resolves over the
+        // absolute PATH entries only (git runs with the project as its
+        // working directory, so "." or a relative entry could run a file in
+        // the project, FR-022).
+        $binary = self::resolveBinary($this->gitBinary, (string) getenv('PATH'));
+        if ($binary === null) {
             throw GitFailure::missing();
         }
+        $args[0] = $binary;
 
         $ceiling = $isInit ? $path : dirname($path);
 
         return new Process($args, $path, $this->envFor($ceiling), null, $this->timeoutFor());
     }
 
-    /** The replaced environment (PATH is the worker's, inherited). */
+    /**
+     * The executable for `git_binary`: a path is kept when it is a file; a
+     * bare name is looked up in the absolute entries of $pathEnv only.
+     */
+    public static function resolveBinary(string $binary, string $pathEnv): ?string
+    {
+        if (str_contains($binary, '/')) {
+            return is_file($binary) ? $binary : null;
+        }
+        foreach (self::absolutePathEntries($pathEnv) as $dir) {
+            $candidate = $dir.'/'.$binary;
+            if (is_file($candidate) && is_executable($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> the absolute entries of a PATH value. */
+    private static function absolutePathEntries(string $pathEnv): array
+    {
+        return array_values(array_filter(
+            explode(PATH_SEPARATOR, $pathEnv),
+            static fn (string $dir): bool => str_starts_with($dir, '/'),
+        ));
+    }
+
+    /** The replaced environment (PATH: the worker's absolute entries only). */
     private function envFor(string $ceiling): array
     {
         return [
+            'PATH'                          => implode(PATH_SEPARATOR, self::absolutePathEntries((string) getenv('PATH'))),
             'HOME'                          => $this->tempHome,
             'XDG_CONFIG_HOME'               => $this->tempHome,
             'GIT_CONFIG_NOSYSTEM'           => '1',

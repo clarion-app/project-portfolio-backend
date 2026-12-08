@@ -163,6 +163,30 @@ class MoveRefusalsTest extends TestCase
         $this->assertUnchanged($before, $bridge, $publishedBefore);
     }
 
+    #[Test]
+    public function a_candidate_over_4096_bytes_through_a_link_and_a_missing_tail_is_invalid(): void
+    {
+        // As for adding: a link to a ~3,000-byte real directory plus ~2,000
+        // bytes that do not exist; the candidate is over 4,096 bytes.
+        $real = $this->code;
+        for ($i = 0; $i < 15; $i++) {
+            $real .= '/'.str_repeat(chr(ord('a') + $i), 200);
+        }
+        $this->assertTrue(mkdir($real, 0700, true), 'the 3,000-byte directory is built');
+        $link = $this->fixtures->symlink($this->code, 'long', $real);
+        $path = $link.str_repeat('/'.str_repeat('z', 200), 10);
+        $this->assertLessThan(4096, strlen($path), 'the submitted path itself is within the limit');
+
+        $bridge = $this->enableRecordingBridge();
+        $before = $this->snapshot();
+        $publishedBefore = count($bridge->published);
+
+        $response = $this->move($path);
+
+        $this->assertRefusal($response, 'invalid', $path, $this->owner->id, self::NODE_A);
+        $this->assertUnchanged($before, $bridge, $publishedBefore);
+    }
+
     // ---- node_not_configured ---------------------------------------------
 
     #[Test]

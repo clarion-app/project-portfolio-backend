@@ -170,11 +170,11 @@ class PortfolioLengthTest extends RealDatabaseTestCase
             $row = DB::table('project_portfolio_locations')->where('node_id', self::NODE_A)->where('project_id', $projectId)->first();
             $this->assertSame('unreadable', $row->error_code, 'the real failure is unreadable');
             $this->assertSame(
-                'The operating system account that runs Clarion background work cannot read that directory.',
+                'That directory cannot be read. The operating system account that runs Clarion\'s background work needs read access to it.',
                 $row->error_message,
                 'the longest error sentence is stored on strict MariaDB'
             );
-            $this->assertSame(90, strlen((string) $row->error_message), 'the longest error sentence is 90 characters');
+            $this->assertSame(120, strlen((string) $row->error_message), 'the longest error sentence is 120 characters');
         } finally {
             $fixtures->cleanup();
         }

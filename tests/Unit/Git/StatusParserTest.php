@@ -105,7 +105,8 @@ class StatusParserTest extends TestCase
         $parsed = (new StatusParser())->parse($this->porcelain($dir));
 
         $this->assertNull($parsed['oid'], '(initial) has no oid');
-        $this->assertNull($parsed['branch']);
+        $this->assertSame('main', $parsed['branch'], 'the unborn branch keeps its name (DM: null only when detached or plain)');
+        $this->assertFalse($parsed['detached'], 'an unborn branch is not detached');
     }
 
     public function test_an_upstream_with_ahead_and_behind_parses_to_the_counts(): void
@@ -218,6 +219,7 @@ class StatusParserTest extends TestCase
     {
         foreach ($parsed['entries'] as $entry) {
             if ($entry['path'] === $path && $entry['type'] === 'u') {
+                $this->addToAssertionCount(1); // found: the assertion held
                 return;
             }
         }

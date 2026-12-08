@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Scan;
 
+use ClarionApp\ProjectPortfolio\Support\TextCut;
 use ClarionApp\ProjectPortfolio\Git\StatusParser;
 
 /**
@@ -57,7 +58,7 @@ final class GitFacts
         }
 
         return [
-            'branch'             => $state['branch'],
+            'branch'             => TextCut::cut($state['branch'], 255), // the stored cut, so comparisons with the record agree
             'detached'           => $state['detached'],
             'hasUpstream'        => $state['upstream'] !== null,
             'ahead'              => $state['ahead'],

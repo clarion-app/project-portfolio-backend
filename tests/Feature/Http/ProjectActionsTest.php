@@ -96,11 +96,11 @@ class ProjectActionsTest extends TestCase
 
         $response = $this->actingAs($user)->post($this->api('/projects/'.$id.'/pause'), []);
         $response->assertStatus(200, $response->getContent());
-        $this->assertNotNull($this->projectRow($id)['paused'], 'pause sets paused');
+        $this->assertTrue((bool) $this->projectRow($id)['paused'], 'pause sets paused');
 
         // Idempotent.
         $this->actingAs($user)->post($this->api('/projects/'.$id.'/pause'))->assertStatus(200);
-        $this->assertNotNull($this->projectRow($id)['paused'], 'pause is idempotent (still paused)');
+        $this->assertTrue((bool) $this->projectRow($id)['paused'], 'pause is idempotent (still paused)');
 
         // Excluded from the sweep.
         $this->makeDue($id);

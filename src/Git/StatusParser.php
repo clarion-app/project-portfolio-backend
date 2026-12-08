@@ -58,8 +58,8 @@ final class StatusParser
         }
 
         if ($initial) {
-            // An unborn branch reports `# branch.head <name>`; it has no oid.
-            $result['branch'] = null;
+            // An unborn branch reports `# branch.head <name>`; it has no
+            // oid. The branch keeps its name (DM: null only when detached).
             $result['oid'] = null;
             $result['detached'] = false;
         } elseif ($result['oid'] !== null && $result['branch'] === null) {

@@ -62,7 +62,7 @@ class MissingDirectoryTest extends TestCase
         $this->runScan();
 
         $row = $this->projectRow($id);
-        $this->assertNotNull($row['missing'], 'the renamed-away directory is missing');
+        $this->assertTrue((bool) $row['missing'], 'the renamed-away directory is missing');
         $this->assertSame($facts['last_change_at'], $row['last_change_at'], 'the facts are kept');
         $loc = $this->locationRow($id);
         $this->assertNull($loc['error_code'], 'no error');
@@ -92,7 +92,7 @@ class MissingDirectoryTest extends TestCase
         rename($dir, $dir.'-away');
         $this->makeDue($id);
         $this->runScan();
-        $this->assertNotNull($this->projectRow($id)['missing'], 'missing after rename away');
+        $this->assertTrue((bool) $this->projectRow($id)['missing'], 'missing after rename away');
 
         // Rename back, change the file, and check (missing cleared, facts refreshed).
         rename($dir.'-away', $dir);
@@ -121,7 +121,7 @@ class MissingDirectoryTest extends TestCase
         $this->makeDue($id);
         $this->runScan();
 
-        $this->assertNotNull($this->projectRow($id)['missing'], 'a directory replaced by a file is missing');
+        $this->assertTrue((bool) $this->projectRow($id)['missing'], 'a directory replaced by a file is missing');
     }
 
     #[Test]
@@ -142,7 +142,7 @@ class MissingDirectoryTest extends TestCase
         rename($dir, $dir.'-away');
         $this->makeDue($id);
         $this->runScan();
-        $this->assertNotNull($this->projectRow($id)['missing'], 'missing after rename away');
+        $this->assertTrue((bool) $this->projectRow($id)['missing'], 'missing after rename away');
 
         $resource = $this->show();
         $this->assertFalse($resource['at_risk'], 'at-risk is not flagged while missing');
@@ -161,12 +161,12 @@ class MissingDirectoryTest extends TestCase
         rename($dir, $dir.'-away');
         $this->makeDue($id);
         $this->runScan();
-        $this->assertNotNull($this->projectRow($id)['missing'], 'missing after rename away');
+        $this->assertTrue((bool) $this->projectRow($id)['missing'], 'missing after rename away');
 
         // Another check: still missing (it stays).
         $this->makeDue($id);
         $this->runScan();
-        $this->assertNotNull($this->projectRow($id)['missing'], 'a missing project stays (another check)');
+        $this->assertTrue((bool) $this->projectRow($id)['missing'], 'a missing project stays (another check)');
 
         // Remove the project.
         $this->actingAs($user)->delete($this->api('/projects/'.$id))->assertStatus(204);

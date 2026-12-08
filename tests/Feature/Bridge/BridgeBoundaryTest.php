@@ -154,6 +154,82 @@ class BridgeBoundaryTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
+     * T110(j): the whole journey — add, check, change, pause, resume, move to
+     * B, B's sweep, A's sweep, remove — through the real endpoints and the
+     * scan command, with the recording bridge. No published item ever
+     * carries a path, path hash or other per-node value seen on either
+     * node; the move publishes one item and A's clean-up publishes none.
+     */
+    #[Test]
+    public function a_full_journey_never_publishes_a_per_node_value(): void
+    {
+        $bridge = $this->enableRecordingBridge();
+        $dirA = $this->fixtures->gitRepo('journey-a');
+        $dirB = $this->fixtures->plainDir('journey-b');
+        file_put_contents($dirB.'/b.txt', 'b');
+        $user = $this->makeUser();
+        $seen = [];
+        $remember = function (string $id, string $node) use (&$seen): void {
+            $row = $this->locationRow($id, $node);
+            $seen[] = $row;
+        };
+
+        $this->asNode(self::NODE_A);
+        $id = $this->add($dirA, $user);
+        $this->workQueueOnce();
+        $remember($id, self::NODE_A);
+
+        // A change on A, checked by the sweep.
+        file_put_contents($dirA.'/new.txt', 'change');
+        $this->makeDue($id);
+        $this->runScan();
+        $remember($id, self::NODE_A);
+
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/pause'))->assertStatus(200);
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/resume'))->assertStatus(202);
+        $this->workQueueOnce();
+        $remember($id, self::NODE_A);
+
+        // Move to B: exactly one item.
+        $this->asNode(self::NODE_B);
+        $before = count($bridge->published);
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/move'), ['path' => $dirB])->assertStatus(202);
+        $this->assertSame(1, count($bridge->published) - $before, 'the move publishes exactly one item');
+        $this->workQueueOnce(); // B's queued check
+        $this->runScan();       // B's sweep
+        $remember($id, self::NODE_B);
+        $this->assertSame(self::NODE_B, $this->projectRow($id)['node_id'], 'the record names B');
+
+        // A's sweep drops its superseded row and publishes nothing.
+        $this->asNode(self::NODE_A);
+        $before = count($bridge->published);
+        $this->runScan();
+        $this->assertNull($this->locationRow($id, self::NODE_A, allowEmpty: true), 'A drops its row');
+        $this->assertSame($before, count($bridge->published), 'A\'s clean-up publishes nothing');
+
+        // Remove from B.
+        $this->asNode(self::NODE_B);
+        $this->actingAs($user)->delete($this->api('/projects/'.$id))->assertStatus(204);
+
+        $this->assertNotEmpty($bridge->payloadsFor('project_portfolio_projects'), 'the journey published items');
+        // Decoded and re-encoded without escaping "/", so a path would match.
+        $text = implode("\n", array_map(
+            fn (array $p) => json_encode($p['entry'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            $bridge->published,
+        ));
+        foreach ([$dirA, $dirB] as $path) {
+            $this->assertFalse(str_contains($text, $path), 'no item carries a project path');
+        }
+        foreach ($seen as $row) {
+            foreach (['path_hash', 'fingerprint', 'uncommitted_fingerprint', 'head_oid', 'claim_token'] as $col) {
+                if (($row[$col] ?? '') !== '') {
+                    $this->assertFalse(str_contains($text, (string) $row[$col]), "no item carries a location's {$col}");
+                }
+            }
+        }
+    }
+
+    /**
      * Assert none of the location row's values (the per-node data) appears
      * in the published payload. The bridged record must not leak the
      * per-node location data.
@@ -182,7 +258,7 @@ class BridgeBoundaryTest extends TestCase
             'error_message'        => (string) ($location['error_message'] ?? ''),
         ];
 
-        $text = json_encode($payload);
+        $text = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); // an escaped "/" would hide a path
         foreach ($secrets as $name => $value) {
             if ($value === '') {
                 continue; // null / empty (nothing to leak)

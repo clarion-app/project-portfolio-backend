@@ -225,6 +225,76 @@ class StalePublishTest extends TestCase
         $this->assertSame($publishedBefore, count($bridge->published), 'the raise publishes nothing');
     }
 
+    // ---- R17 / SCAN step 7: a check that finds the directory gone reasserts in its save ----
+
+    #[Test]
+    public function a_check_that_finds_the_directory_missing_while_holds_stale_publishes_this_nodes_claim(): void
+    {
+        $bridge = $this->enableRecordingBridge();
+        $dir = $this->fixtures->plainDir('code');
+        file_put_contents($dir.'/a.txt', 'a');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // checks it on A
+        $rowEpoch = (int) $this->locationRow($id, self::NODE_A)['holder_epoch'];
+
+        // An older item of this node's own, applied late: the record names A
+        // at A's key with a lower epoch (HoldsStale).
+        DB::table('project_portfolio_projects')->where('id', $id)->update(['holder_epoch' => $rowEpoch - 1000]);
+
+        // The directory is gone; the check (driven through the job) marks it missing.
+        unlink($dir.'/a.txt');
+        rmdir($dir);
+        $publishedBefore = count($bridge->published);
+        $this->asNode(self::NODE_A);
+        \ClarionApp\ProjectPortfolio\Jobs\CheckProjectJob::dispatch($id);
+        $this->workQueueOnce();
+
+        $record = $this->projectRow($id);
+        $this->assertTrue((bool) $record['missing'], 'the check marks the project missing');
+        $this->assertSame($rowEpoch, (int) $record['holder_epoch'], 'the same save restores this node\'s claim (no stale claim is republished)');
+        $published = array_slice($bridge->published, $publishedBefore);
+        $this->assertNotEmpty($published, 'the missing mark is published');
+        foreach ($published as $p) {
+            $this->assertSame($rowEpoch, (int) $p['entry']['tableData']['holder_epoch'], 'every item carries this node\'s claim');
+        }
+    }
+
+    #[Test]
+    public function a_reassert_replaces_the_stale_facts_even_inside_this_nodes_publish_hour(): void
+    {
+        // FR-040: after a stale item from the old node, the holder's next
+        // sweep reasserts and its check replaces the stale facts at once,
+        // even though this node saved a coalescible change minutes ago.
+        $bridge = $this->enableRecordingBridge();
+        $dir = $this->fixtures->plainDir('code');
+        file_put_contents($dir.'/a.txt', 'a');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // the first check on A
+        $rowEpoch = (int) $this->locationRow($id, self::NODE_A)['holder_epoch'];
+
+        // A coalescible change saved 10 minutes ago opened this node's hour.
+        DB::table('project_portfolio_locations')->where('node_id', self::NODE_A)->where('project_id', $id)
+            ->update(['coalesced_publish_at' => Carbon::now('UTC')->subMinutes(10)->toDateTimeString()]);
+
+        // A stale item applied: an older claim and the old node's facts.
+        DB::table('project_portfolio_projects')->where('id', $id)->update([
+            'holder_epoch' => $rowEpoch - 1000,
+            'file_count'   => 999,
+        ]);
+
+        // Another coalescible change on disk, then the sweep.
+        file_put_contents($dir.'/b.txt', 'b');
+        $this->makeDueOn(self::NODE_A, $id);
+        $this->asNode(self::NODE_A);
+        $this->runScan();
+
+        $record = $this->projectRow($id);
+        $this->assertSame($rowEpoch, (int) $record['holder_epoch'], 'the sweep reasserts this node\'s claim');
+        $this->assertSame(2, (int) $record['file_count'], 'the check replaces the stale facts at once, not after the hour');
+    }
+
     #[Test]
     public function a_get_before_the_sweep_leaves_the_row_unchanged(): void
     {

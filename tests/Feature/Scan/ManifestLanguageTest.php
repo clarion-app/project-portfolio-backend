@@ -31,6 +31,18 @@ class ManifestLanguageTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_a_directory_with_no_known_language_is_served_an_empty_list(): void
+    {
+        // API: languages is always an array; the screens call .length on it.
+        $dir = $this->fixtures->plainDir('notes');
+        file_put_contents($dir.'/a.txt', 'a');
+        $this->allowRoots($dir);
+
+        $this->addAndCheck($dir);
+
+        $this->assertSame([], $this->show()['languages']);
+    }
+
     public function test_composer_json_is_read(): void
     {
         $dir = $this->fixtures->plainDir('plain');

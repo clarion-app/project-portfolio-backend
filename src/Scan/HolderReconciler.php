@@ -68,6 +68,10 @@ final class HolderReconciler
                     $record->holder_epoch = (int) $row->holder_epoch;
                     $record->save();
                     $row->next_check_at = now();
+                    // The record now carries another node's facts: the
+                    // check that follows must replace them at once, not
+                    // hold them for this node's publish hour (FR-040, R3).
+                    $row->coalesced_publish_at = null;
                     $row->save();
                     break;
 

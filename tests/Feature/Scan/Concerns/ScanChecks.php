@@ -99,8 +99,8 @@ trait ScanChecks
             'git_missing'        => 'The git program is not available on this node.',
             'git_timeout'        => 'A git command on this project took too long and was stopped.',
             'git_failed'         => 'Git could not read this repository.',
-            'git_unsafe_config'  => 'This repository git configuration is not safe to use.',
-            'git_outside_allowed' => 'This repository data lies outside the allowed locations.',
+            'git_unsafe_config'  => 'This repository\'s git configuration is not safe to use.',
+            'git_outside_allowed' => 'This repository\'s data lies outside the allowed locations.',
             'git_unsafe_command' => 'This git command is not allowed.',
         ];
     }

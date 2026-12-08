@@ -79,6 +79,12 @@ final class ScanResultWriter
                 // check is at the interval.
                 if (! $record->missing) {
                     $record->missing = true;
+                    if ($verdict === HoldingVerdict::HoldsStale) {
+                        // R17: a save publishes the whole row, so restore
+                        // this node's claim in the same save rather than
+                        // republish the stale one.
+                        self::reassert($record, $row);
+                    }
                     $record->save();
                 }
                 self::bookkeeping($row, $now, $interval);
@@ -93,9 +99,7 @@ final class ScanResultWriter
                 // The record moved on: reassert from this node's row
                 // (a holder reassert is never coalesced, research R3).
                 $reassert = true;
-                $record->node_id = $row->node_id;
-                $record->location_key = LocationKey::for($row->node_id, (string) $row->path);
-                $record->holder_epoch = (int) $row->holder_epoch;
+                self::reassert($record, $row);
             }
 
             $coalescible = self::isCoalescible($record, $row, $outcome);
@@ -251,5 +255,13 @@ final class ScanResultWriter
     private static function ts(?int $ts): ?Carbon
     {
         return $ts === null ? null : Carbon::createFromTimestamp($ts, 'UTC');
+    }
+
+    /** R17: restore the holder triple from this node's location row. */
+    private static function reassert(Project $record, ProjectLocation $row): void
+    {
+        $record->node_id = $row->node_id;
+        $record->location_key = LocationKey::for($row->node_id, (string) $row->path);
+        $record->holder_epoch = (int) $row->holder_epoch;
     }
 }
