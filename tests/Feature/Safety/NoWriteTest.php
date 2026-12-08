@@ -1,0 +1,97 @@
+<?php
+
+namespace Tests\Feature\Safety;
+
+use ClarionApp\ProjectPortfolio\Git\GitRunner;
+use Tests\Support\DirectorySnapshot;
+use Tests\Support\ProjectFixtures;
+use Tests\TestCase;
+
+/**
+ * Q-S2 (runner level): a check never writes anything in the project, `.git`
+ * included — with a dirty work tree whose index is stale, the
+ * `DirectorySnapshot` (path, type, size, mtime, ctime, SHA-256, `.git`
+ * included) is identical after every allowlisted call (no `index`,
+ * `index.lock`, untracked cache or `FETCH_HEAD` change). The
+ * plain-directory listing's temporary bare repository is created and removed
+ * in the system temp dir, never in the project. Extended in T053.
+ */
+class NoWriteTest extends TestCase
+{
+    private ProjectFixtures $fixtures;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->fixtures = new ProjectFixtures();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->fixtures->cleanup();
+        parent::tearDown();
+    }
+
+    public function test_no_allowlisted_call_writes_anything_in_a_dirty_repository_with_a_stale_index(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo', 'README.md', "hello\n");
+        // A dirty work tree whose index is stale: the file changed after the
+        // index was written, so an un-hardened `git status` would refresh
+        // (rewrite) the index.
+        file_put_contents($dir.'/README.md', "modified\n");
+        // Let the clock advance past the second in which the index was last
+        // written (at the commit), so a refreshed index shows up as an mtime
+        // change in the snapshot (which records integer-second mtimes).
+        usleep(1100000);
+        $this->allow($dir);
+        config(['project-portfolio.git_binary' => 'git']);
+
+        $before = new DirectorySnapshot($dir);
+        $runner = new GitRunner();
+        $repo = $runner->detect($dir);
+        $runner->status($dir, $repo);
+        $runner->lastCommit($dir, $repo);
+        $runner->commitCount($dir, $repo, 1750000000);
+        $runner->lsFiles($dir, $repo, ['**/vendor/**']);
+
+        $after = new DirectorySnapshot($dir);
+        $this->assertSame([], $before->diff($after), 'no allowlisted call may write anything in the project, .git included');
+    }
+
+    public function test_the_plain_directory_listing_temporary_bare_repository_is_never_in_the_project(): void
+    {
+        $dir = $this->fixtures->plainDir('plain');
+        file_put_contents($dir.'/a.txt', 'a');
+        $this->allow($dir);
+        config(['project-portfolio.git_binary' => 'git']);
+
+        $before = new DirectorySnapshot($dir);
+        $tempDirsBefore = $this->tempBareRepos();
+
+        $runner = new GitRunner();
+        $runner->lsFilesPlain($dir, ['**/vendor/**']);
+
+        $after = new DirectorySnapshot($dir);
+        $this->assertSame([], $before->diff($after), 'the plain listing must not write anything in the project (no bare repository in the project)');
+        $this->assertSame($tempDirsBefore, $this->tempBareRepos(), 'the temporary bare repository is created and removed in the system temp dir (no leftover)');
+    }
+
+    // ------------------------------------------------------------------
+
+    private function allow(string ...$dirs): void
+    {
+        config(['project-portfolio.allowed_roots' => implode(':', $dirs)]);
+    }
+
+    /** The pp-git-* bare repositories currently in the system temp dir. */
+    private function tempBareRepos(): array
+    {
+        $repos = [];
+        foreach (glob(sys_get_temp_dir().'/pp-git-*') ?: [] as $path) {
+            $repos[] = $path;
+        }
+        sort($repos);
+
+        return $repos;
+    }
+}

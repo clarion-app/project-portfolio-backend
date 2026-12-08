@@ -1,0 +1,446 @@
+<?php
+
+namespace ClarionApp\ProjectPortfolio\Git;
+
+use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
+use Symfony\Component\Process\Exception\ProcessStartFailedException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
+
+/**
+ * The only place a git process is started (R4). Every call is one of the
+ * allowlisted `GitCommand` shapes (anything else throws before a process
+ * starts), runs the real git from `project-portfolio.git_binary` with the
+ * hardened common prefix, the replaced environment and a per-command timeout
+ * inside the per-project deadline the caller passes in.
+ *
+ * Nothing from a project is ever started: the prefix disables the fsmonitor,
+ * hooks, pager, signature checks, lazy fetch and every transport
+ * (`protocol.allow=never`), and every filter driver the repository names is
+ * neutralised by name before the call that would run it.
+ */
+final class GitRunner
+{
+    /** Driver names outside this set fail the check with `git_unsafe_config`. */
+    private const DRIVER_NAME_PATTERN = '/^[A-Za-z0-9._-]{1,64}$/';
+
+    private string $gitBinary;
+
+    private int $gitTimeoutSeconds;
+
+    /** The per-project deadline (seconds since the epoch), passed in by the caller. */
+    private ?float $deadline;
+
+    /** The temporary empty HOME (and XDG_CONFIG_HOME) for the replaced environment. */
+    private string $tempHome;
+
+    /** Filter driver names, per project path (the enumeration runs once per check). */
+    private array $filterNames = [];
+
+    public function __construct(?float $deadline = null)
+    {
+        $this->gitBinary = (string) config('project-portfolio.git_binary', 'git');
+        $this->gitTimeoutSeconds = (int) config('project-portfolio.git_timeout_seconds', 10);
+        $this->deadline = $deadline;
+        // Named `pp-home-*` (not `pp-git-*`): it lives for the runner's whole
+        // lifetime, so it must not be mistaken for a leftover bare repository.
+        $this->tempHome = sys_get_temp_dir().'/pp-home-'.bin2hex(random_bytes(8));
+        if (!mkdir($this->tempHome, 0700, true) && !is_dir($this->tempHome)) {
+            throw new RuntimeException('could not create the temporary git HOME');
+        }
+    }
+
+    public function __destruct()
+    {
+        $this->removeTree($this->tempHome);
+    }
+
+    /**
+     * The single entry point: validate $command against the allowlist (throw
+     * before a process starts when it is not allowlisted), then launch the
+     * hardened git and return its stdout.
+     */
+    public function run(GitCommand $command, string $path, ?GitRepository $repo = null, array $filterOverrides = []): string
+    {
+        $this->assertAllowlisted($command);
+        $process = $this->processFor($command, $path, $repo, $filterOverrides);
+        $this->runProcess($process);
+        $this->assertSucceeded($process, $command);
+
+        return $process->getOutput();
+    }
+
+    /**
+     * SCAN step 5: the detection `rev-parse` (no `--git-dir`), verify the
+     * top level is $path and the git and common directories lie inside an
+     * allowed root, then `count-objects -v` and verify every `alternate:`
+     * line lies inside an allowed root. Returns the verified repository.
+     * Throws `git_outside_allowed` on a violation.
+     */
+    public function detect(string $path): GitRepository
+    {
+        $real = realpath($path);
+        if ($real === false) {
+            throw GitFailure::failed();
+        }
+
+        $lines = array_values(array_filter(
+            array_map(static fn (string $line): string => trim($line), explode("\n", $this->run(GitCommand::revParse(), $path))),
+            static fn (string $line): bool => $line !== '',
+        ));
+        if (count($lines) < 3) {
+            throw GitFailure::failed();
+        }
+        [$topLevel, $gitDir, $commonDir] = [$lines[0], $lines[1], $lines[2]];
+
+        $realTop = realpath($topLevel);
+        if ($realTop === false || $realTop !== $real) {
+            throw GitFailure::failed();
+        }
+        $realGitDir = realpath($gitDir);
+        $realCommonDir = realpath($commonDir);
+        if ($realGitDir === false || !AllowedRoots::contains($realGitDir)
+            || $realCommonDir === false || !AllowedRoots::contains($realCommonDir)
+        ) {
+            throw GitFailure::outsideAllowed();
+        }
+
+        $repo = new GitRepository($path, $gitDir, $commonDir);
+        $objects = $this->run(GitCommand::countObjects(), $path, $repo);
+        foreach (explode("\n", $objects) as $line) {
+            $line = trim($line);
+            if (!str_starts_with($line, 'alternate:')) {
+                continue;
+            }
+            $alternate = realpath(trim(substr($line, strlen('alternate:'))));
+            if ($alternate === false || !AllowedRoots::contains($alternate)) {
+                throw GitFailure::outsideAllowed();
+            }
+        }
+
+        return $repo;
+    }
+
+    /** The filter driver names (the `config` enumeration, no `--git-dir`). */
+    public function filterDrivers(string $path): array
+    {
+        return $this->filterNames($path);
+    }
+
+    /** `status --porcelain=v2 --branch -z …` (raw output for the StatusParser). */
+    public function status(string $path, GitRepository $repo): string
+    {
+        return $this->run(GitCommand::status(), $path, $repo, $this->filterOverrides($path));
+    }
+
+    /** `log -1 …` (raw `oid\0time\0subject`). */
+    public function lastCommit(string $path, GitRepository $repo): string
+    {
+        return $this->run(GitCommand::lastCommit(), $path, $repo, $this->filterOverrides($path));
+    }
+
+    /** `rev-list --count --since=<ts> HEAD`. */
+    public function commitCount(string $path, GitRepository $repo, int $sinceTs): int
+    {
+        return (int) trim($this->run(GitCommand::commitCount($sinceTs), $path, $repo, $this->filterOverrides($path)));
+    }
+
+    /** The git-project file listing (streamed, capped). */
+    public function lsFiles(string $path, GitRepository $repo, array $exclusions): FileList
+    {
+        return $this->streamLsFiles(GitCommand::lsFiles($exclusions), $path, $repo, $this->filterOverrides($path));
+    }
+
+    /**
+     * The plain-directory file listing: create the temporary bare repository
+     * with `init --bare -q` in the system temp dir, list through it, remove
+     * it. Never touches the project.
+     */
+    public function lsFilesPlain(string $path, array $exclusions): FileList
+    {
+        $bare = sys_get_temp_dir().'/pp-git-'.bin2hex(random_bytes(8));
+        try {
+            $this->run(GitCommand::initBare($bare), sys_get_temp_dir());
+
+            return $this->streamLsFiles(
+                GitCommand::lsFilesPlain($exclusions),
+                $path,
+                new GitRepository($path, $bare, $bare),
+                $this->filterOverrides($path),
+            );
+        } finally {
+            $this->removeTree($bare);
+        }
+    }
+
+    // ------------------------------------------------------------------
+
+    /**
+     * The allowlist gate: the command must be one of the named shapes, and
+     * the `init --bare` target must be in the system temp dir. Throws
+     * before a process starts.
+     */
+    private function assertAllowlisted(GitCommand $command): void
+    {
+        $expected = $command->expectedArgs();
+        if ($expected === null
+            || $command->subcommand() !== $expected[0]
+            || $command->args() !== array_slice($expected, 1)
+        ) {
+            throw GitFailure::unsafeCommand();
+        }
+        if ($command->isBareInit()) {
+            $target = $command->args()[2] ?? '';
+            if ($target === '' || !str_starts_with($target, sys_get_temp_dir().'/')) {
+                throw GitFailure::unsafeCommand();
+            }
+        }
+    }
+
+    /** The hardened process: the common prefix, the replaced environment, the timeout. */
+    private function processFor(GitCommand $command, string $path, ?GitRepository $repo, array $filterOverrides): Process
+    {
+        $isInit = $command->isBareInit();
+
+        $args = [$this->gitBinary];
+        if (!$isInit) {
+            $args[] = '--no-pager';
+            $args[] = '--no-optional-locks';
+            if ($repo !== null) {
+                $args[] = '--git-dir='.$repo->gitDir;
+            }
+            $args[] = '--work-tree='.$path;
+        }
+        foreach ([
+            'core.fsmonitor=false',
+            'core.hooksPath=/dev/null',
+            'core.untrackedCache=false',
+            'core.pager=cat',
+            'log.showSignature=false',
+            'gc.auto=0',
+            'maintenance.auto=false',
+            'protocol.allow=never',
+            'safe.bareRepository=explicit',
+            'submodule.recurse=false',
+            'status.submoduleSummary=false',
+            'diff.external=',
+            'safe.directory='.($isInit ? '' : $path),
+        ] as $override) {
+            $args[] = '-c';
+            $args[] = $override;
+        }
+        foreach ($filterOverrides as $override) {
+            $args[] = $override;
+        }
+        $args[] = $command->subcommand();
+        foreach ($command->args() as $arg) {
+            $args[] = $arg;
+        }
+
+        // A binary given as a path must exist; a bare name resolves on PATH.
+        if (str_contains($this->gitBinary, '/') && !is_file($this->gitBinary)) {
+            throw GitFailure::missing();
+        }
+
+        $ceiling = $isInit ? $path : dirname($path);
+
+        return new Process($args, $path, $this->envFor($ceiling), null, $this->timeoutFor());
+    }
+
+    /** The replaced environment (PATH is the worker's, inherited). */
+    private function envFor(string $ceiling): array
+    {
+        return [
+            'HOME'                          => $this->tempHome,
+            'XDG_CONFIG_HOME'               => $this->tempHome,
+            'GIT_CONFIG_NOSYSTEM'           => '1',
+            'GIT_CONFIG_GLOBAL'             => '/dev/null',
+            'GIT_OPTIONAL_LOCKS'            => '0',
+            'GIT_TERMINAL_PROMPT'           => '0',
+            'GIT_NO_LAZY_FETCH'             => '1',
+            'GIT_PAGER'                     => 'cat',
+            'PAGER'                         => 'cat',
+            'GIT_CEILING_DIRECTORIES'       => $ceiling,
+            'GIT_DISCOVERY_ACROSS_FILESYSTEM' => '0',
+            'LC_ALL'                        => 'C',
+            'TZ'                            => 'UTC',
+        ];
+    }
+
+    /** The per-command timeout, bounded by the per-project deadline. */
+    private function timeoutFor(): float
+    {
+        $timeout = (float) $this->gitTimeoutSeconds;
+        if ($this->deadline !== null) {
+            $remaining = $this->deadline - microtime(true);
+            if ($remaining <= 0.0) {
+                throw GitFailure::timeout();
+            }
+            $timeout = min($timeout, $remaining);
+        }
+
+        return $timeout;
+    }
+
+    /**
+     * Run $process, mapping its failure modes to `GitFailure`: a timeout is
+     * `git_timeout`, a process the OS signalled away is `git_failed`, and a
+     * process that could not be started (the binary is not runnable) is
+     * `git_missing`.
+     */
+    private function runProcess(Process $process, ?callable $callback = null): void
+    {
+        try {
+            if ($callback === null) {
+                $process->run();
+            } else {
+                $process->run($callback);
+            }
+        } catch (ProcessTimedOutException) {
+            throw GitFailure::timeout();
+        } catch (ProcessSignaledException) {
+            throw GitFailure::failed();
+        } catch (ProcessStartFailedException) {
+            throw GitFailure::missing();
+        }
+    }
+
+    /**
+     * A finished process that did not exit 0 is `git_failed` — except the
+     * filter enumeration, where exit 1 means "no filter drivers" (a success).
+     */
+    private function assertSucceeded(Process $process, GitCommand $command): void
+    {
+        $exit = $process->getExitCode();
+        if ($exit === 0 || ($exit === 1 && $command->isFilterEnumeration())) {
+            return;
+        }
+        throw GitFailure::failed();
+    }
+
+    /**
+     * The filter driver names the repository's configuration names (the
+     * enumeration reads configuration and runs nothing). Exit 1 means none.
+     */
+    private function filterNames(string $path): array
+    {
+        if (isset($this->filterNames[$path])) {
+            return $this->filterNames[$path];
+        }
+
+        $process = $this->processFor(GitCommand::filterDrivers(), $path, null, []);
+        $this->runProcess($process);
+        $exit = $process->getExitCode();
+        if ($exit !== 0 && $exit !== 1) {
+            throw GitFailure::failed();
+        }
+
+        $names = [];
+        foreach (explode("\n", $process->getOutput()) as $line) {
+            if (preg_match('/^filter\.([^.]+)\.(clean|smudge|process)$/i', trim($line), $m)) {
+                $names[$m[1]] = true;
+            }
+        }
+        $names = array_keys($names);
+        sort($names);
+        $this->filterNames[$path] = $names;
+
+        return $names;
+    }
+
+    /**
+     * The per-name filter overrides (R4): for every driver name found, the
+     * later calls add `-c filter.<name>.clean= -c filter.<name>.smudge=
+     * -c filter.<name>.process= -c filter.<name>.required=false` (git treats
+     * an empty command as "no filter"). A name outside the allowed set fails
+     * with `git_unsafe_config` rather than being passed on.
+     */
+    private function filterOverrides(string $path): array
+    {
+        $names = $this->filterNames($path);
+        foreach ($names as $name) {
+            if (!preg_match(self::DRIVER_NAME_PATTERN, $name)) {
+                throw GitFailure::unsafeConfig();
+            }
+        }
+
+        $overrides = [];
+        foreach ($names as $name) {
+            foreach ([
+                'filter.'.$name.'.clean=',
+                'filter.'.$name.'.smudge=',
+                'filter.'.$name.'.process=',
+                'filter.'.$name.'.required=false',
+            ] as $value) {
+                $overrides[] = '-c';
+                $overrides[] = $value;
+            }
+        }
+
+        return $overrides;
+    }
+
+    /**
+     * A streamed `ls-files`: the listed paths (NUL-separated) are collected
+     * until the file cap; the `capped` flag is set when git offered more
+     * than the cap.
+     */
+    private function streamLsFiles(GitCommand $command, string $path, GitRepository $repo, array $filterOverrides): FileList
+    {
+        $cap = max(1, (int) config('project-portfolio.file_cap', 5000));
+        $paths = [];
+        $capped = false;
+        $pending = '';
+
+        $process = $this->processFor($command, $path, $repo, $filterOverrides);
+        $this->runProcess($process, static function (string $type, string $buffer) use (&$paths, &$capped, &$pending, $cap): void {
+            if ($type !== Process::OUT) {
+                return;
+            }
+            $pending .= $buffer;
+            $parts = explode("\0", $pending);
+            $pending = (string) array_pop($parts);
+            foreach ($parts as $part) {
+                if ($part === '') {
+                    continue;
+                }
+                if (count($paths) < $cap) {
+                    $paths[] = $part;
+                } else {
+                    $capped = true;
+                }
+            }
+        });
+        $this->assertSucceeded($process, $command);
+        if ($pending !== '') {
+            if (count($paths) < $cap) {
+                $paths[] = $pending;
+            } else {
+                $capped = true;
+            }
+        }
+
+        return new FileList($paths, $capped);
+    }
+
+    /** Remove a file, symlink or tree (the temporary HOME and bare repository). */
+    private function removeTree(string $path): void
+    {
+        if (is_file($path) || is_link($path)) {
+            @unlink($path);
+
+            return;
+        }
+        if (!is_dir($path)) {
+            return;
+        }
+        foreach (scandir($path) ?: [] as $name) {
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+            $this->removeTree($path.'/'.$name);
+        }
+        @rmdir($path);
+    }
+}

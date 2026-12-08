@@ -153,7 +153,15 @@ class ProjectFixtures
     /** Add $subRepo (a working repository) to $parentDir as a submodule. */
     public function addSubmodule(string $parentDir, string $subRepo, string $name): string
     {
-        $this->runGit($parentDir, ['submodule', 'add', $subRepo, $name]);
+        // git blocks the `file` transport for submodules by default; allow it
+        // for the fixture's local-path submodule.
+        $process = new Process(
+            ['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', $subRepo, $name],
+            $parentDir,
+            $this->gitEnv(),
+        );
+        $process->setTimeout(120);
+        $process->mustRun();
 
         return $parentDir.'/'.$name;
     }
