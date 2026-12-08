@@ -3,6 +3,7 @@
 namespace Tests\Feature\Safety;
 
 use ClarionApp\ProjectPortfolio\Git\GitRunner;
+use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\DirectorySnapshot;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
@@ -14,10 +15,13 @@ use Tests\TestCase;
  * included) is identical after every allowlisted call (no `index`,
  * `index.lock`, untracked cache or `FETCH_HEAD` change). The
  * plain-directory listing's temporary bare repository is created and removed
- * in the system temp dir, never in the project. Extended in T053.
+ * in the system temp dir, never in the project. Extended in T053: the add
+ * plus the queued check.
  */
 class NoWriteTest extends TestCase
 {
+    use ScanChecks;
+
     private ProjectFixtures $fixtures;
 
     protected function setUp(): void
@@ -73,6 +77,42 @@ class NoWriteTest extends TestCase
 
         $after = new DirectorySnapshot($dir);
         $this->assertSame([], $before->diff($after), 'the plain listing must not write anything in the project (no bare repository in the project)');
+        $this->assertSame($tempDirsBefore, $this->tempBareRepos(), 'the temporary bare repository is created and removed in the system temp dir (no leftover)');
+    }
+
+    // ------------------------------------------------------------------
+    // T053: the add plus the queued check, the real scan path.
+
+    public function test_the_add_and_the_queued_check_write_nothing_in_a_dirty_repository_with_a_stale_index(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo', 'README.md', "hello\n");
+        // A dirty work tree whose index is stale: the file changed after the
+        // index was written, so an un-hardened `git status` would refresh
+        // (rewrite) the index.
+        file_put_contents($dir.'/README.md', "modified\n");
+        usleep(1100000);
+        $this->allowRoots($dir);
+
+        $before = new DirectorySnapshot($dir);
+        $this->addAndCheck($dir);
+
+        $this->assertCheckCompleted();
+        $this->assertSame([], $before->diff(new DirectorySnapshot($dir)), 'the add and the queued check must not write anything in the project, .git included');
+    }
+
+    public function test_the_add_and_the_queued_check_write_nothing_in_a_plain_directory_and_leave_no_temp_bare_repository(): void
+    {
+        $dir = $this->fixtures->plainDir('plain');
+        file_put_contents($dir.'/a.txt', 'a');
+        $this->allowRoots($dir);
+
+        $before = new DirectorySnapshot($dir);
+        $tempDirsBefore = $this->tempBareRepos();
+
+        $this->addAndCheck($dir);
+
+        $this->assertCheckCompleted();
+        $this->assertSame([], $before->diff(new DirectorySnapshot($dir)), 'the add and the queued check must not write anything in the project');
         $this->assertSame($tempDirsBefore, $this->tempBareRepos(), 'the temporary bare repository is created and removed in the system temp dir (no leftover)');
     }
 

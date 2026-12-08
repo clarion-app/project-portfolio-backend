@@ -51,10 +51,10 @@ final class GitCommand
         return new self('last-commit', 'log', ['-1', '--no-show-signature', '--format=%H%x00%ct%x00%s']);
     }
 
-    /** `rev-list --count --since=<unix ts> HEAD`. */
+    /** `rev-list --count --since-as-filter=<unix ts> HEAD` (git ≥ 2.37; the plain `--since` stops walking at the first commit older than the date, which undercounts a history whose committer dates are not monotonic — a backdated chain, a rebase, imported history). */
     public static function commitCount(int $sinceTs): self
     {
-        return new self('commit-count', 'rev-list', ['--count', '--since='.$sinceTs, 'HEAD']);
+        return new self('commit-count', 'rev-list', ['--count', '--since-as-filter='.$sinceTs, 'HEAD']);
     }
 
     /** `ls-files -z --cached --others --exclude-standard -- . <exclusions>`. */

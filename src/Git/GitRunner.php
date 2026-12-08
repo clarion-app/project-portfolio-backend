@@ -140,7 +140,7 @@ final class GitRunner
         return $this->run(GitCommand::lastCommit(), $path, $repo, $this->filterOverrides($path));
     }
 
-    /** `rev-list --count --since=<ts> HEAD`. */
+    /** `rev-list --count --since-as-filter=<ts> HEAD` (git ≥ 2.37). */
     public function commitCount(string $path, GitRepository $repo, int $sinceTs): int
     {
         return (int) trim($this->run(GitCommand::commitCount($sinceTs), $path, $repo, $this->filterOverrides($path)));

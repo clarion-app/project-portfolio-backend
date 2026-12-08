@@ -1,0 +1,122 @@
+<?php
+
+namespace ClarionApp\ProjectPortfolio\Scan;
+
+/**
+ * The result of one check (DM: `ScanOutcome`). Carries what the writer
+ * stores: the kind, the missing flag, the error (code and fixed
+ * sentence), the fingerprints (per node), the git facts, the plain
+ * facts, the manifest, the languages, and the computed `last_change_at`.
+ *
+ * Times are raw integer timestamps (seconds); the writer converts them
+ * to the stored `Y-m-d H:i:s` form. An `error` or `missing` outcome
+ * carries no facts: the writer keeps the stored facts and only records
+ * the error, the missing flag, the check bookkeeping and the cleared
+ * claim.
+ */
+final class ScanOutcome
+{
+    public function __construct(
+        public ?string $kind,
+        public bool $missing,
+        public ?string $errorCode,
+        public ?string $errorMessage,
+        public ?string $fingerprint,
+        public ?string $uncommittedFingerprint,
+        public ?string $headOid,
+        public ?string $gitBranch,
+        public bool $gitDetached,
+        public bool $gitHasUpstream,
+        public ?int $gitAhead,
+        public ?int $gitBehind,
+        public ?int $gitUncommitted,
+        public ?int $gitUncommittedSinceTs,
+        public ?int $gitLastCommitAtTs,
+        public ?string $gitLastCommitSubject,
+        public ?int $gitCommits7d,
+        public ?int $gitCommits30d,
+        public ?int $plainNewestMtimeTs,
+        public ?int $fileCount,
+        public bool $fileCountCapped,
+        public ?string $manifestKind,
+        public ?string $manifestName,
+        public ?string $manifestDescription,
+        public ?array $languages,
+        public ?int $lastChangeAtTs,
+    ) {
+    }
+
+    /**
+     * A check that failed at one of its gates (or at a git command): the
+     * facts are kept, the error is recorded, the next check is at the
+     * interval.
+     */
+    public static function error(string $code): self
+    {
+        return new self(
+            kind: null,
+            missing: false,
+            errorCode: $code,
+            errorMessage: CheckErrors::sentence($code),
+            fingerprint: null,
+            uncommittedFingerprint: null,
+            headOid: null,
+            gitBranch: null,
+            gitDetached: false,
+            gitHasUpstream: false,
+            gitAhead: null,
+            gitBehind: null,
+            gitUncommitted: null,
+            gitUncommittedSinceTs: null,
+            gitLastCommitAtTs: null,
+            gitLastCommitSubject: null,
+            gitCommits7d: null,
+            gitCommits30d: null,
+            plainNewestMtimeTs: null,
+            fileCount: null,
+            fileCountCapped: false,
+            manifestKind: null,
+            manifestName: null,
+            manifestDescription: null,
+            languages: null,
+            lastChangeAtTs: null,
+        );
+    }
+
+    /**
+     * The project directory is absent (or no longer a directory): the
+     * facts are kept, `missing` is set, no error, the next check is at
+     * the interval.
+     */
+    public static function missing(): self
+    {
+        return new self(
+            kind: null,
+            missing: true,
+            errorCode: null,
+            errorMessage: null,
+            fingerprint: null,
+            uncommittedFingerprint: null,
+            headOid: null,
+            gitBranch: null,
+            gitDetached: false,
+            gitHasUpstream: false,
+            gitAhead: null,
+            gitBehind: null,
+            gitUncommitted: null,
+            gitUncommittedSinceTs: null,
+            gitLastCommitAtTs: null,
+            gitLastCommitSubject: null,
+            gitCommits7d: null,
+            gitCommits30d: null,
+            plainNewestMtimeTs: null,
+            fileCount: null,
+            fileCountCapped: false,
+            manifestKind: null,
+            manifestName: null,
+            manifestDescription: null,
+            languages: null,
+            lastChangeAtTs: null,
+        );
+    }
+}

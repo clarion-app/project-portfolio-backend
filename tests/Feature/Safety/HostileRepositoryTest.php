@@ -5,7 +5,10 @@ namespace Tests\Feature\Safety;
 use ClarionApp\ProjectPortfolio\Git\GitCommand;
 use ClarionApp\ProjectPortfolio\Git\GitFailure;
 use ClarionApp\ProjectPortfolio\Git\GitRunner;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Process\Process;
+use Tests\Feature\Scan\Concerns\ScanChecks;
+use Tests\Support\DirectorySnapshot;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
 
@@ -16,11 +19,17 @@ use Tests\TestCase;
  * program never runs); a filter driver name outside the allowed set fails
  * with `git_unsafe_config` before status runs; and a repository whose data
  * lies outside the allowed roots fails with `git_outside_allowed` before
- * status runs. Extended to the real scan in T053.
+ * status runs. Extended to the real scan in T053: the same repositories
+ * through `POST /projects` plus the queued check.
  */
 class HostileRepositoryTest extends TestCase
 {
+    use ScanChecks;
+
     private ProjectFixtures $fixtures;
+
+    /** The wrapper log paths this test reads, removed in tearDown. */
+    private array $logPaths = [];
 
     protected function setUp(): void
     {
@@ -30,6 +39,9 @@ class HostileRepositoryTest extends TestCase
 
     protected function tearDown(): void
     {
+        foreach ($this->logPaths as $log) {
+            @unlink($log);
+        }
         $this->fixtures->cleanup();
         parent::tearDown();
     }
@@ -208,6 +220,83 @@ class HostileRepositoryTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // T053: the same hostile repositories, driven through the real scan path
+    // (POST /projects plus the queued check).
+
+    /**
+     * For each hostile vector, the add plus the queued check complete (the
+     * hardened runner neutralises the hostile configuration), the marker
+     * program never runs, and the DirectorySnapshot is identical.
+     */
+    #[DataProvider('hostileVectors')]
+    public function test_the_add_and_the_queued_check_never_start_a_program_on_a_hostile_repository(string $name, callable $apply): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $apply($dir);
+        $this->allowRoots($dir);
+        $this->clearMarker($dir);
+
+        $before = new DirectorySnapshot($dir);
+        $this->addAndCheck($dir);
+
+        $this->assertFalse($this->markerRan($dir), "the {$name} helper must never run");
+        $this->assertCheckCompleted();
+        $this->assertSame([], $before->diff(new DirectorySnapshot($dir)), "the {$name} check must not write anything in the project");
+    }
+
+    public function test_the_add_and_the_queued_check_never_start_a_submodule_program(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $this->fixtures->submoduleWithHostileFsmonitor($dir, 'sub');
+        // Point the submodule's fsmonitor at the marker (the fixture used git-sleep).
+        self::config($dir.'/sub', 'core.fsmonitor', self::markerScript());
+        $this->allowRoots($dir);
+        $this->clearMarker($dir);
+        $this->clearMarker($dir.'/sub');
+
+        $before = new DirectorySnapshot($dir);
+        $this->addAndCheck($dir);
+
+        $this->assertFalse($this->markerRan($dir), 'the parent helper must never run');
+        $this->assertFalse($this->markerRan($dir.'/sub'), 'the submodule helper must never run');
+        $this->assertCheckCompleted();
+        $this->assertSame([], $before->diff(new DirectorySnapshot($dir)), 'the check must not write anything in the project');
+    }
+
+    public function test_a_bare_repository_added_as_a_directory_is_checked_as_plain(): void
+    {
+        $bare = $this->fixtures->bareRepository('bare');
+        $this->allowRoots($bare);
+
+        $this->addAndCheck($bare);
+
+        $row = $this->projectRow($this->lastProjectId);
+        $this->assertSame('plain', $row['kind'], 'a bare repository is checked as a plain directory (git never discovers it)');
+        $this->assertNull($row['git_branch'], 'no git facts for a bare repository');
+        $this->assertGreaterThan(0, (int) $row['file_count'], 'the bare repository is listed as a plain directory');
+        $this->assertCheckCompleted();
+    }
+
+    public function test_a_repository_whose_data_lies_outside_the_roots_records_git_outside_allowed_and_stores_no_commit_facts(): void
+    {
+        $allowed = $this->fixtures->root().'/allowed';
+        mkdir($allowed, 0700, true);
+        // The git dir lives outside the allowed roots (a sibling of $allowed).
+        $outside = $this->fixtures->gitRepo('outside');
+        $dir = $allowed.'/inside-repo';
+        mkdir($dir, 0700, true);
+        file_put_contents($dir.'/.git', "gitdir: {$outside}/.git\n"); // a gitfile pointing outside
+        $this->allowRoots($allowed);
+
+        $this->addAndCheck($dir);
+
+        $this->assertCheckError('git_outside_allowed');
+        $row = $this->projectRow($this->lastProjectId);
+        $this->assertNull($row['git_branch'], 'no commit facts are stored for a repository whose data lies outside the allowed locations');
+        $this->assertNull($row['git_last_commit_at'], 'no commit facts are stored for a repository whose data lies outside the allowed locations');
+    }
+
+    // ------------------------------------------------------------------
 
     private static function marker(string $dir): string
     {
@@ -258,6 +347,15 @@ class HostileRepositoryTest extends TestCase
     private function pointGitAtTheLoggingWrapper(string $dir): void
     {
         config(['project-portfolio.git_binary' => $this->fixtures->bin('git-logging')]);
+        // The wrapper's fallback log is derived from its cwd ($PWD = $dir);
+        // remember it so tearDown removes it.
+        $this->logPaths[] = $this->logPathFor($dir);
+    }
+
+    /** The wrapper log for a call whose cwd is $cwd (the fallback derives it from $PWD). */
+    private function logPathFor(string $cwd): string
+    {
+        return '/tmp/pp-git-logging-'.substr(hash('sha256', $cwd), 0, 20).'.log';
     }
 
     private function clearMarker(string $dir): void
@@ -272,7 +370,7 @@ class HostileRepositoryTest extends TestCase
 
     private function assertNoStatusOrLogIn(string $dir, string $message): void
     {
-        $log = '/tmp/pp-git-logging-'.substr(hash('sha256', $dir), 0, 20).'.log';
+        $log = $this->logPathFor($dir);
         $content = is_file($log) ? (string) file_get_contents($log) : '';
         $this->assertStringNotContainsString('status --porcelain', $content, $message);
         $this->assertStringNotContainsString('log -1', $content, $message);

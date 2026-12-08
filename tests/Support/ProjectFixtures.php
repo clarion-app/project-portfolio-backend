@@ -135,6 +135,11 @@ class ProjectFixtures
     {
         $bare = $this->root.'/'.basename($workDir).'-bare';
         $this->runGit($this->root, ['init', '--bare', $bare]);
+        // The isolated environment (gitEnv) hides the global init.defaultBranch,
+        // so the bare's HEAD defaults to `master`; align it with the workDir's
+        // branch so a clone checks out the branch the remote actually has.
+        $branch = $this->runGit($workDir, ['rev-parse', '--abbrev-ref', 'HEAD']);
+        $this->runGit($bare, ['symbolic-ref', 'HEAD', 'refs/heads/'.$branch]);
         $this->runGit($workDir, ['remote', 'add', $remoteName, $bare]);
         $this->runGit($workDir, ['push', '-u', $remoteName, 'HEAD']);
 

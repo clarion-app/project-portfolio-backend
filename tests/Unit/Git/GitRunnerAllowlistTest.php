@@ -24,6 +24,9 @@ class GitRunnerAllowlistTest extends TestCase
     /** The wrapper log paths this test reads, removed in tearDown. */
     private array $logPaths = [];
 
+    /** The init --bare target the test creates in the system temp dir, removed in tearDown. */
+    private ?string $initTarget = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -37,6 +40,9 @@ class GitRunnerAllowlistTest extends TestCase
     {
         foreach ($this->logPaths as $log) {
             @unlink($log);
+        }
+        if ($this->initTarget !== null) {
+            $this->removeTree($this->initTarget);
         }
         $this->fixtures->cleanup();
         parent::tearDown();
@@ -137,7 +143,7 @@ class GitRunnerAllowlistTest extends TestCase
 
         [$args, $env] = $this->entryFor($path, 'rev-list --count');
         $this->assertSame(
-            $this->prefix($path, $path.'/.git').'rev-list --count --since=1750000000 HEAD',
+            $this->prefix($path, $path.'/.git').'rev-list --count --since-as-filter=1750000000 HEAD',
             $args
         );
         $this->assertContractEnv($env, dirname($path));
@@ -166,7 +172,7 @@ class GitRunnerAllowlistTest extends TestCase
     {
         $this->pointGitAtTheLoggingWrapper(sys_get_temp_dir());
         $runner = new GitRunner();
-        $target = sys_get_temp_dir().'/pp-init-target-'.bin2hex(random_bytes(4));
+        $target = $this->initTarget = sys_get_temp_dir().'/pp-init-target-'.bin2hex(random_bytes(4));
 
         $runner->run(GitCommand::initBare($target), sys_get_temp_dir());
 
@@ -296,6 +302,26 @@ class GitRunnerAllowlistTest extends TestCase
     private function initLogPath(): string
     {
         return $this->logPathFor(sys_get_temp_dir());
+    }
+
+    /** Remove a file, symlink or tree (the init --bare target). */
+    private function removeTree(string $path): void
+    {
+        if (is_file($path) || is_link($path)) {
+            @unlink($path);
+
+            return;
+        }
+        if (!is_dir($path)) {
+            return;
+        }
+        foreach (scandir($path) ?: [] as $name) {
+            if ($name === '.' || $name === '..') {
+                continue;
+            }
+            $this->removeTree($path.'/'.$name);
+        }
+        @rmdir($path);
     }
 
     /** The common prefix (the -c overrides; --git-dir present only when $gitDir is given). */
