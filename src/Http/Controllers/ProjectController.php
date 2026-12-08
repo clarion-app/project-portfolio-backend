@@ -1,0 +1,102 @@
+<?php
+
+namespace ClarionApp\ProjectPortfolio\Http\Controllers;
+
+use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
+use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
+use ClarionApp\ProjectPortfolio\Http\Resources\ProjectResource;
+use ClarionApp\ProjectPortfolio\Models\Project;
+use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
+use ClarionApp\ProjectPortfolio\Portfolio\AlreadyAddedRefusal;
+use ClarionApp\ProjectPortfolio\Portfolio\PathChecks;
+use ClarionApp\ProjectPortfolio\Portfolio\PathRefusal;
+use ClarionApp\ProjectPortfolio\Portfolio\ProjectActions;
+use ClarionApp\ProjectPortfolio\Portfolio\ProjectAdder;
+use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * contracts/api.md: list, add, show and rename. Every lookup is owner-scoped
+ * (another user's project, a trashed one and an unknown id answer 404
+ * identically, FR-008, SC-007).
+ */
+class ProjectController
+{
+    /**
+     * GET /projects — all of the user's live projects, ordered by
+     * last_change_at desc, with meta (node_id, adding_enabled).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $projects = Project::where('user_id', $request->user()->id)
+            ->orderByDesc('last_change_at')
+            ->get();
+
+        $nodeId = NodeIdentity::current();
+
+        return response()->json([
+            'data' => ProjectResource::collection($projects),
+            'meta' => [
+                'node_id'        => $nodeId,
+                'adding_enabled' => $nodeId !== null && AllowedRoots::resolved() !== [],
+            ],
+        ]);
+    }
+
+    /**
+     * POST /projects — resolve the path, refuse with the fixed sentence, or
+     * create the record and the location (due now) and queue a check.
+     */
+    public function store(AddProjectRequest $request): JsonResponse
+    {
+        $nodeId = NodeIdentity::current();
+        [$refusal, $realPath] = PathChecks::check($nodeId, (string) $request->input('path'));
+
+        if ($refusal !== null) {
+            return self::refusal($refusal);
+        }
+
+        try {
+            $project = ProjectAdder::add($nodeId, $request->user()->id, $realPath);
+        } catch (AlreadyAddedRefusal) {
+            return self::refusal(PathRefusal::AlreadyAdded);
+        }
+
+        return response()->json(new ProjectResource($project), 201);
+    }
+
+    /**
+     * GET /projects/{id} — the resource.
+     */
+    public function show(Request $request, string $id): JsonResponse
+    {
+        return response()->json(new ProjectResource($this->find($request, $id)));
+    }
+
+    /**
+     * PATCH /projects/{id} — rename (a bridged field; works whether or not
+     * this node holds the project).
+     */
+    public function update(RenameProjectRequest $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        ProjectActions::rename($project, (string) $request->input('name'));
+
+        return response()->json(new ProjectResource($project));
+    }
+
+    /** Owner-scoped lookup: another user's, a trashed one and an unknown id all 404. */
+    private function find(Request $request, string $id): Project
+    {
+        return Project::where('user_id', $request->user()->id)->findOrFail($id);
+    }
+
+    private static function refusal(PathRefusal $refusal): JsonResponse
+    {
+        return response()->json([
+            'reason'  => $refusal->value,
+            'message' => $refusal->message(),
+        ], 422);
+    }
+}

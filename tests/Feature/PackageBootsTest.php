@@ -24,13 +24,13 @@ class PackageBootsTest extends TestCase
 
     public function test_a_user_can_act_and_the_api_layer_loads(): void
     {
-        // No routes exist yet, so a call 404s at the router (not a 500) — proving
-        // the route file loads and the api guard is resolvable.
-        $this->get($this->api('/projects'))->assertNotFound();
+        // The api guard rejects an unauthenticated call (401, not a 500) —
+        // proving the route file loads and the api guard is resolvable.
+        $this->get($this->api('/projects'))->assertUnauthorized();
 
-        // actingAs() must not crash; the same 404 with an authenticated user.
+        // actingAs() must not crash; the same route now answers for the user.
         $this->actingAs($this->makeUser());
-        $this->get($this->api('/projects'))->assertNotFound();
+        $this->get($this->api('/projects'))->assertOk();
     }
 
     public function test_the_recording_bridge_can_be_switched_on(): void

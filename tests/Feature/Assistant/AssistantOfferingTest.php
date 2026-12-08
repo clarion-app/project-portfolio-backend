@@ -48,6 +48,55 @@ class AssistantOfferingTest extends TestCase
     {
         $this->assertSame([], AssistantOffering::ALLOWED, 'nothing is offered to the assistant until the offering is widened');
     }
+
+    /**
+     * Q-X1: every real route of the package (index, store, show, update, and
+     * later ones as they land) is in the generated document without a summary,
+     * so ApiManager offers nothing.
+     */
+    #[Test]
+    public function every_package_route_is_in_the_document_without_a_summary(): void
+    {
+        $this->useBootOrder(self::NODE_ORDER);
+
+        $operations = $this->projectPortfolioOperations();
+
+        // The Phase 3 routes (index, store, show, update) must all be present;
+        // "at least" so later routes do not break this.
+        $this->assertGreaterThanOrEqual(
+            4,
+            count($operations),
+            'the package routes (index, store, show, update) are in the generated document'
+        );
+
+        foreach ($operations as $operation) {
+            $this->assertNull($operation['summary'], "{$operation['method']} {$operation['path']} has no summary");
+        }
+    }
+
+    /**
+     * Q-X1: both denylist patterns are present and cover each route's path —
+     * the api-prefixed pattern matches the full route path, the bare pattern
+     * the route path in its bare form.
+     */
+    #[Test]
+    public function the_denylist_patterns_match_each_package_route_path(): void
+    {
+        $this->useBootOrder(self::NODE_ORDER);
+
+        $denylist = config('llm-client.api_denylist');
+        $this->assertContains('/clarion-app/project-portfolio*', $denylist, 'the bare package pattern');
+        $this->assertContains('/api/clarion-app/project-portfolio*', $denylist, 'the api-prefixed package pattern');
+
+        $this->assertTrue(
+            fnmatch('/api/clarion-app/project-portfolio*', '/api/clarion-app/project-portfolio/projects'),
+            'the api-prefixed pattern matches the route path'
+        );
+        $this->assertTrue(
+            fnmatch('/clarion-app/project-portfolio*', '/clarion-app/project-portfolio/projects'),
+            'the bare pattern matches the route path in its bare form'
+        );
+    }
 }
 
 /** A controller the test registers; its docblock summary would be offered

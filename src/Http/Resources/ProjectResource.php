@@ -1,0 +1,141 @@
+<?php
+
+namespace ClarionApp\ProjectPortfolio\Http\Resources;
+
+use ClarionApp\ProjectPortfolio\Models\Project;
+use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Portfolio\ActivityState;
+use ClarionApp\ProjectPortfolio\Portfolio\AtRisk;
+use ClarionApp\ProjectPortfolio\Portfolio\Holding;
+use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
+use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
+use ClarionApp\ProjectPortfolio\Support\NodeNames;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * contracts/api.md: the Project object. Building it writes nothing:
+ * Holding::verdict() is pure (the row's epoch is raised only by the sweep,
+ * R17), so every GET is read-only. `location_key` and `holder_epoch` are
+ * never in the resource.
+ */
+class ProjectResource extends JsonResource
+{
+    /** @return array<string, mixed> exactly the API's keys, in order */
+    public function toArray(Request $request): array
+    {
+        $project = $this->resource;
+        $thisNode = NodeIdentity::current();
+        $row = $thisNode !== null
+            ? ProjectLocation::where('node_id', $thisNode)->where('project_id', $project->id)->first()
+            : null;
+
+        [$heldHere, $nodeId, $needsReAdd] = self::holding($project, $row, $thisNode);
+
+        return [
+            'id'               => $project->id,
+            'name'             => $project->name,
+            'directory_name'   => $project->directory_name,
+            'kind'             => $project->kind,
+            'languages'        => $project->languages,
+            'manifest'         => self::manifest($project),
+            'activity_state'   => ActivityState::of($project->last_change_at, now()),
+            'at_risk'          => AtRisk::of($project, now()),
+            'paused'           => (bool) $project->paused,
+            'missing'          => (bool) $project->missing,
+            'first_seen_at'    => self::time($project->first_seen_at),
+            'last_change_at'   => self::time($project->last_change_at),
+            'git'              => $project->kind === 'git' ? self::git($project) : null,
+            'plain'            => $project->kind === 'plain' ? ['newest_mtime' => self::time($project->plain_newest_mtime)] : null,
+            'file_count'       => $project->file_count,
+            'file_count_capped' => (bool) $project->file_count_capped,
+            'node_id'          => $nodeId,
+            'node_name'        => NodeNames::nameOf((string) $nodeId),
+            'held_here'        => $heldHere,
+            'needs_re_add'     => $needsReAdd,
+            'location'         => ($heldHere && $row !== null) ? self::location($row) : null,
+        ];
+    }
+
+    /**
+     * R10: held_here, node_id and needs_re_add. With a location row on this
+     * node, held_here is true when the verdict is Holds or HoldsStale and
+     * node_id is then this node (the effective holder, even while a stale
+     * replicated row still names the old one); otherwise node_id is the
+     * record's. Without a location row, held_here is the record naming this
+     * node (and then needs_re_add).
+     *
+     * @return array{0: bool, 1: string, 2: bool}
+     */
+    private static function holding(Project $project, ?ProjectLocation $row, ?string $thisNode): array
+    {
+        if ($row !== null && $thisNode !== null) {
+            $verdict = Holding::verdict($project, $row, $thisNode);
+            if ($verdict === HoldingVerdict::Holds || $verdict === HoldingVerdict::HoldsStale) {
+                return [true, $thisNode, false];
+            }
+
+            return [false, (string) $project->node_id, false];
+        }
+
+        $heldHere = $thisNode !== null && $project->node_id === $thisNode;
+
+        return [$heldHere, (string) $project->node_id, $heldHere];
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function manifest(Project $project): ?array
+    {
+        if ($project->manifest_kind === null) {
+            return null;
+        }
+
+        return [
+            'kind'        => $project->manifest_kind,
+            'name'        => $project->manifest_name,
+            'description' => $project->manifest_description,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function git(Project $project): array
+    {
+        return [
+            'branch'              => $project->git_branch,
+            'detached'            => (bool) $project->git_detached,
+            'has_upstream'        => (bool) $project->git_has_upstream,
+            'ahead'               => $project->git_ahead,
+            'behind'              => $project->git_behind,
+            'uncommitted'         => $project->git_uncommitted,
+            'uncommitted_since'   => self::time($project->git_uncommitted_since),
+            'last_commit_at'      => self::time($project->git_last_commit_at),
+            'last_commit_subject' => $project->git_last_commit_subject,
+            'commits_7d'          => $project->git_commits_7d,
+            'commits_30d'         => $project->git_commits_30d,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function location(ProjectLocation $row): array
+    {
+        $checking = $row->claim_token !== null
+            && $row->claimed_until !== null
+            && $row->claimed_until->isFuture();
+
+        return [
+            'path'               => $row->path,
+            'last_checked_at'    => self::time($row->last_checked_at),
+            'next_check_at'      => self::time($row->next_check_at),
+            'check_requested_at' => self::time($row->check_requested_at),
+            'checking'           => $checking,
+            'error'              => $row->error_code !== null
+                ? ['code' => $row->error_code, 'message' => $row->error_message]
+                : null,
+        ];
+    }
+
+    private static function time(mixed $value): ?string
+    {
+        return $value !== null ? $value->toIso8601String() : null;
+    }
+}
