@@ -1,0 +1,12 @@
+#!/bin/sh
+# Block until the test writes a byte to the named pipe, then run the real git.
+# Lets a test hold a git command open and release it on demand (e.g. to prove
+# a timeout fires while the process is still blocked).
+FIFO="${PP_FIFO:-}"
+if [ -z "$FIFO" ]; then
+  H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+  FIFO="/tmp/pp-git-fifo-${H}.fifo"
+  [ -p "$FIFO" ] || mkfifo "$FIFO"
+fi
+cat < "$FIFO" >/dev/null
+exec $(command -v git) "$@"

@@ -1,0 +1,286 @@
+<?php
+
+namespace Tests;
+
+use ClarionApp\Backend\Models\User;
+use ClarionApp\ProjectPortfolio\ProjectPortfolioServiceProvider;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Orchestra\Testbench\TestCase as BaseTestCase;
+use Tests\Support\RecordingMultiChain;
+
+/**
+ * Fast-suite base (SQLite :memory:, bridge disabled).
+ *
+ * No migration is ever run here. Every table is declared by hand;
+ * declarePortfolioTables() must stay identical, column for column, to
+ * database/migrations/2026_12_08_000001_create_project_portfolio_tables.php
+ * (plus the hand-declared backend local_nodes and the queue/cache tables).
+ */
+abstract class TestCase extends BaseTestCase
+{
+    /** The two simulated nodes that coexist in one database under the composite (node_id, project_id) key. */
+    public const NODE_A = '11111111-1111-4111-8111-111111111111';
+    public const NODE_B = '22222222-2222-4222-8222-222222222222';
+
+    protected function getPackageProviders($app): array
+    {
+        return [
+            ProjectPortfolioServiceProvider::class,
+        ];
+    }
+
+    protected function getEnvironmentSetUp($app): void
+    {
+        $app['config']->set('database.default', 'sqlite');
+        $app['config']->set('database.connections.sqlite', [
+            'driver'   => 'sqlite',
+            'database' => ':memory:',
+            'prefix'   => '',
+        ]);
+
+        $app['config']->set('app.key', 'base64:'.base64_encode(random_bytes(32)));
+
+        // This node's identity (backend's CLARION_NODE_ID); a fixed node A by
+        // default, switched per test with asNode().
+        $app['config']->set('clarion.node_id', self::NODE_A);
+
+        // Disable bridge by default — tests opt in via enableRecordingBridge()
+        $app['config']->set('eloquent-multichain-bridge.disabled', true);
+
+        // Session-driver api guard so actingAs() works.
+        $app['config']->set('auth.defaults.guard', 'api');
+        $app['config']->set('auth.guards.api', [
+            'driver'   => 'session',
+            'provider' => 'users',
+        ]);
+        $app['config']->set('auth.providers.users', [
+            'driver' => 'eloquent',
+            'model'  => User::class,
+        ]);
+
+        // A real database queue: tests dispatch the job and run it with
+        // queue:work --once (drive the job, not the handler).
+        $app['config']->set('queue.default', 'database');
+        $app['config']->set('queue.connections.database', [
+            'driver'       => 'database',
+            'connection'   => null,
+            'table'        => 'jobs',
+            'queue'        => 'default',
+            'retry_after'  => 90,
+            'after_commit' => false,
+        ]);
+        $app['config']->set('queue.batching', [
+            'database' => 'sqlite',
+            'table'    => 'job_batches',
+        ]);
+        $app['config']->set('queue.failed', [
+            'driver'   => 'database-uuids',
+            'database' => 'sqlite',
+            'table'    => 'failed_jobs',
+        ]);
+
+        // Database cache, so Cache::lock and ShouldBeUnique locks are real rows.
+        $app['config']->set('cache.default', 'database');
+        $app['config']->set('cache.stores.database', [
+            'driver'          => 'database',
+            'connection'      => null,
+            'table'           => 'cache',
+            'lock_connection' => null,
+            'lock_table'      => 'cache_locks',
+        ]);
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        if (!class_exists('App\Http\Controllers\Controller')) {
+            eval('namespace App\Http\Controllers { class Controller { } }');
+        }
+
+        // Stub multichain service (no-op by default)
+        $app->singleton('multichain', function () {
+            return new class {
+                public function __call($method, $arguments) { return null; }
+                public function publish($stream, $key, $value) { return 'stub-txid'; }
+                public function liststreams($stream) { throw new \Exception('not found'); }
+                public function create($type, $name, $private) { return null; }
+                public function subscribe($stream) { return null; }
+            };
+        });
+    }
+
+    protected function defineDatabaseMigrations(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('data_stream_registries', function (Blueprint $table) {
+            $table->id();
+            $table->string('class_name')->unique();
+            $table->string('data_stream');
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        $this->declarePortfolioTables();
+    }
+
+    /**
+     * The package tables plus the hand-declared backend local_nodes and the
+     * queue and cache tables. The two project_portfolio_* tables are declared
+     * here, column for column, to match the package migration.
+     */
+    protected function declarePortfolioTables(): void
+    {
+        // The backend's local_nodes (node_id unique, name), declared by hand so
+        // the holding node's name can be tested with and without a row.
+        Schema::create('local_nodes', function (Blueprint $table) {
+            $table->id();
+            $table->uuid('node_id')->unique();
+            $table->string('name');
+            $table->string('backend_url');
+            $table->string('wallet_address')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedTinyInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+
+        Schema::create('job_batches', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->integer('total_jobs');
+            $table->integer('pending_jobs');
+            $table->integer('failed_jobs');
+            $table->longText('failed_job_ids');
+            $table->mediumText('options')->nullable();
+            $table->integer('cancelled_at')->nullable();
+            $table->integer('created_at');
+            $table->integer('finished_at')->nullable();
+        });
+
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->text('connection');
+            $table->text('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+        });
+
+        Schema::create('cache', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->mediumText('value');
+            $table->integer('expiration');
+        });
+
+        Schema::create('cache_locks', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->string('owner');
+            $table->integer('expiration');
+        });
+    }
+
+    /**
+     * Turn the bridge on with a recording spy in place of MultiChain.
+     *
+     * The bridged models name their own $stream, so no data_stream_registries
+     * row is needed.
+     */
+    public function enableRecordingBridge(): RecordingMultiChain
+    {
+        $spy = new RecordingMultiChain();
+        $this->app->singleton('multichain', fn () => $spy);
+        // The facade caches the resolved instance.
+        \ClarionApp\MultiChain\Facades\MultiChain::clearResolvedInstance('multichain');
+        config(['eloquent-multichain-bridge.disabled' => false]);
+
+        return $spy;
+    }
+
+    protected function makeUser(array $attributes = []): User
+    {
+        return User::forceCreate($attributes + [
+            'id'       => (string) Str::uuid(),
+            'name'     => 'Test User '.Str::random(6),
+            'email'    => Str::random(10).'@example.test',
+            'password' => 'not-a-real-hash',
+        ]);
+    }
+
+    /** The package's API URL for $path (prefix from extra.clarion.app-name). */
+    protected function api(string $path): string
+    {
+        return '/api/clarion-app/project-portfolio'.$path;
+    }
+
+    /**
+     * One real queue worker takes one job off the database queue (drive the
+     * job, not the handler). A job must already be queued.
+     */
+    protected function workQueueOnce(): void
+    {
+        $this->assertGreaterThan(0, DB::table('jobs')->count(), 'a job must be queued before the worker runs');
+
+        Artisan::call('queue:work', [
+            'connection' => 'database',
+            '--once'     => true,
+            '--sleep'    => 0,
+            '--queue'    => (string) config('project-portfolio.queue', 'default'),
+        ]);
+    }
+
+    /** Run one scheduled sweep of the package's scan command. */
+    protected function runScan(): int
+    {
+        return Artisan::call('project-portfolio:scan');
+    }
+
+    /** Switch "this node" to $nodeId (an empty id simulates an unset node). */
+    protected function asNode(string $nodeId): void
+    {
+        config(['clarion.node_id' => $nodeId]);
+    }
+
+    /** Set the allowed roots (:-separated); no arguments clears them. */
+    protected function allowRoots(string ...$dirs): void
+    {
+        config(['project-portfolio.allowed_roots' => implode(':', $dirs)]);
+    }
+
+    /** @return list<array> the decoded payloads of the jobs waiting on the database queue */
+    protected function queuedJobPayloads(): array
+    {
+        return DB::table('jobs')->orderBy('id')->pluck('payload')
+            ->map(fn ($payload) => json_decode((string) $payload, true))
+            ->all();
+    }
+
+    protected function assertNoFailedJobs(): void
+    {
+        $failures = DB::table('failed_jobs')->pluck('exception')
+            ->map(fn ($e) => strtok((string) $e, "\n"))
+            ->all();
+
+        $this->assertSame([], $failures, "no queued job may fail; failed:\n".implode("\n", $failures));
+    }
+}

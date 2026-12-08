@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand in for a git helper that hangs (a hostile fsmonitor, filter, pager or
+# gpg.program): block for a long time so any caller that invokes it waits.
+sleep 300

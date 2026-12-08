@@ -1,0 +1,9 @@
+#!/bin/sh
+# Record that a hook or external program ran, then succeed quietly.
+M="${PP_MARKER:-}"
+if [ -z "$M" ]; then
+  H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+  M="/tmp/pp-marker-${H}.log"
+fi
+echo "ran: $*" >> "$M"
+exit 0

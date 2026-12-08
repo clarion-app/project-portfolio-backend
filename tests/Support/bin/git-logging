@@ -1,0 +1,14 @@
+#!/bin/sh
+# Log the arguments and the environment git sees, then run the real git.
+# A test points a hostile config (or the runner) at this and reads the log to
+# assert exactly which environment the process was started with.
+LOG="${PP_GIT_LOG:-}"
+if [ -z "$LOG" ]; then
+  H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+  LOG="/tmp/pp-git-logging-${H}.log"
+fi
+{
+  echo "args: $*"
+  env | sort
+} >> "$LOG"
+exec $(command -v git) "$@"
