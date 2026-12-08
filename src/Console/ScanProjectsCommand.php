@@ -7,6 +7,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
 use ClarionApp\ProjectPortfolio\Scan\CheckTimeout;
+use ClarionApp\ProjectPortfolio\Scan\HolderReconciler;
 use ClarionApp\ProjectPortfolio\Scan\ProjectChecker;
 use ClarionApp\ProjectPortfolio\Scan\RunClock;
 use ClarionApp\ProjectPortfolio\Scan\ScanClaims;
@@ -17,8 +18,9 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * `project-portfolio:scan` — the scheduled sweep (SCAN steps 1 and
- * 3-4; step 2, the holder clean-up, is a later task).
+ * `project-portfolio:scan` — the scheduled sweep (SCAN steps 1-4). Step 2,
+ * the holder clean-up, runs over this node's location rows before the
+ * candidates are picked (no file is touched, no git runs).
  *
  * A null node id exits 0 (SCAN step 1). Otherwise a loop that stops
  * starting checks once the run's monotonic elapsed time reaches
@@ -46,6 +48,10 @@ class ScanProjectsCommand extends Command
         if ($nodeId === null) {
             return self::SUCCESS;
         }
+
+        // SCAN step 2: the holder clean-up, over this node's location rows,
+        // each in its own transaction (no file is touched, no git runs).
+        HolderReconciler::reconcile($nodeId);
 
         $runSeconds = (int) config('project-portfolio.run_seconds', 45);
 

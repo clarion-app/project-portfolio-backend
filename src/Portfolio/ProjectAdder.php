@@ -5,6 +5,7 @@ namespace ClarionApp\ProjectPortfolio\Portfolio;
 use ClarionApp\ProjectPortfolio\Jobs\CheckProjectJob;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Scan\HolderReconciler;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +18,9 @@ use Illuminate\Database\QueryException;
  * 1. A location row for this node with the same path_hash → already_added
  *    (the (node_id, path_hash) unique index is the safety net for a
  *    concurrent add; a violation is caught and answered already_added).
- *    (HolderReconciler::reconcileRow() drops a colliding orphan or
- *    Superseded row before this refusal in a later task.)
+ *    HolderReconciler::reconcileRow() first drops a colliding row whose
+ *    project is absent or trashed (an orphan after a removal, U8), so a
+ *    re-add before the next sweep is accepted at once.
  * 2. A live record with this node's location_key:
  *    - none → create a new record (random id, the holder triple, the name
  *      defaulting to the directory name, the initial kind, first_seen_at now).
@@ -39,6 +41,20 @@ final class ProjectAdder
 
         try {
             return DB::transaction(static function () use ($nodeId, $userId, $realPath, $pathHash): Project {
+                // U8: a colliding row whose project is absent or trashed is
+                // an orphan (a removal on another node, or this node's own
+                // whose sweep has not run yet): drop it inline, so the
+                // re-add is accepted at once (the next sweep would drop it
+                // anyway). A colliding row with a live project stays, and
+                // the refusal below answers already_added.
+                $colliding = ProjectLocation::where('node_id', $nodeId)
+                    ->where('path_hash', $pathHash)
+                    ->pluck('project_id')
+                    ->all();
+                foreach ($colliding as $collidingId) {
+                    HolderReconciler::reconcileRow($nodeId, $collidingId);
+                }
+
                 if (ProjectLocation::where('node_id', $nodeId)->where('path_hash', $pathHash)->exists()) {
                     throw new AlreadyAddedRefusal();
                 }

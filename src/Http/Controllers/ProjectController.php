@@ -6,6 +6,7 @@ use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Resources\ProjectResource;
 use ClarionApp\ProjectPortfolio\Models\Project;
+use ClarionApp\ProjectPortfolio\Portfolio\ActionRefusal;
 use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
 use ClarionApp\ProjectPortfolio\Portfolio\AlreadyAddedRefusal;
 use ClarionApp\ProjectPortfolio\Portfolio\PathChecks;
@@ -17,9 +18,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * contracts/api.md: list, add, show and rename. Every lookup is owner-scoped
- * (another user's project, a trashed one and an unknown id answer 404
- * identically, FR-008, SC-007).
+ * contracts/api.md: list, add, show, rename, check now, pause, resume and
+ * remove. Every lookup is owner-scoped (another user's project, a trashed
+ * one and an unknown id answer 404 identically, FR-008, SC-007).
  */
 class ProjectController
 {
@@ -86,6 +87,67 @@ class ProjectController
         return response()->json(new ProjectResource($project));
     }
 
+    /**
+     * POST /projects/{id}/check — check now (202, the check queued).
+     * Refused 409 not_on_this_node / needs_re_add / paused.
+     */
+    public function check(Request $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        try {
+            ProjectActions::checkNow($project);
+        } catch (ActionRefusal $e) {
+            return self::conflict($e->reason);
+        }
+
+        return response()->json(new ProjectResource($project), 202);
+    }
+
+    /**
+     * POST /projects/{id}/pause — pause (200, idempotent). Refused 409
+     * not_on_this_node / needs_re_add.
+     */
+    public function pause(Request $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        try {
+            ProjectActions::pause($project);
+        } catch (ActionRefusal $e) {
+            return self::conflict($e->reason);
+        }
+
+        return response()->json(new ProjectResource($project));
+    }
+
+    /**
+     * POST /projects/{id}/resume — resume (202, the check queued;
+     * idempotent). Refused 409 not_on_this_node / needs_re_add.
+     */
+    public function resume(Request $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        try {
+            ProjectActions::resume($project);
+        } catch (ActionRefusal $e) {
+            return self::conflict($e->reason);
+        }
+
+        return response()->json(new ProjectResource($project), 202);
+    }
+
+    /**
+     * DELETE /projects/{id} — remove (204): this node's location row
+     * deleted and the record soft-deleted, in one transaction. Allowed on
+     * any node (R10).
+     */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        ProjectActions::remove($project);
+
+        return response()->json(null, 204);
+    }
+
     /** Owner-scoped lookup: another user's, a trashed one and an unknown id all 404. */
     private function find(Request $request, string $id): Project
     {
@@ -98,5 +160,14 @@ class ProjectController
             'reason'  => $refusal->value,
             'message' => $refusal->message(),
         ], 422);
+    }
+
+    /** The API's 409 body: the reason and the fixed sentence. */
+    private static function conflict(string $reason): JsonResponse
+    {
+        return response()->json([
+            'reason'  => $reason,
+            'message' => ActionRefusal::sentence($reason),
+        ], 409);
     }
 }

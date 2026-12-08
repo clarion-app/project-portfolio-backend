@@ -117,6 +117,47 @@ class NoWriteTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // T082: check now and remove leave the snapshot identical.
+
+    public function test_check_now_leaves_the_snapshot_identical(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo', 'README.md', "hello\n");
+        // A dirty work tree whose index is stale.
+        file_put_contents($dir.'/README.md', "modified\n");
+        usleep(1100000);
+        $this->allowRoots($dir);
+
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // the add's check
+
+        $before = new DirectorySnapshot($dir);
+        $check = $this->actingAs($user)->post($this->api('/projects/'.$id.'/check'));
+        $check->assertStatus(202, $check->getContent()); // check now is accepted
+        $this->workQueueOnce(); // the check now's job runs the check
+
+        $this->assertSame([], $before->diff(new DirectorySnapshot($dir)), 'check now must not write anything in the project, .git included');
+    }
+
+    public function test_remove_leaves_the_snapshot_identical(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo', 'README.md', "hello\n");
+        file_put_contents($dir.'/README.md', "modified\n");
+        usleep(1100000);
+        $this->allowRoots($dir);
+
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // the add's check
+
+        $before = new DirectorySnapshot($dir);
+        $remove = $this->actingAs($user)->delete($this->api('/projects/'.$id));
+        $remove->assertStatus(204, $remove->getContent()); // remove is accepted
+
+        $this->assertSame([], $before->diff(new DirectorySnapshot($dir)), 'remove must not write anything in the project, .git included');
+    }
+
+    // ------------------------------------------------------------------
 
     private function allow(string ...$dirs): void
     {

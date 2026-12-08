@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Carbon\Carbon;
+use ClarionApp\ProjectPortfolio\Jobs\CheckProjectJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Scan\Concerns\ScanChecks;
@@ -99,6 +100,61 @@ class ScanClaimTest extends TestCase
         $row = $this->locationRow($id);
         $this->assertNull($row['claim_token'], 'the expired claim is retaken and released after the check');
         $this->assertNotNull($row['last_checked_at'], 'the check ran (the expired claim was retaken)');
+    }
+
+    // ------------------------------------------------------------------
+    // Q-C3 rest (T079): check now on a due project, paused not checked,
+    // resume checks now.
+
+    public function test_check_now_on_a_due_project_results_in_one_check(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // the add's check (the queue is now empty)
+        $this->makeDue($id);
+        $this->rememberLog($dir);
+        @unlink($this->logPathFor($dir)); // fresh log (the add's check already wrote to it)
+
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/check')); // check now (queues a job, due now)
+        $this->workQueueOnce(); // the job checks it
+        $this->runScan(); // the sweep: the location is no longer due, so it skips it
+
+        $this->assertSame(1, $this->statusCalls($dir), 'check now on a due project results in one check (one status call)');
+    }
+
+    public function test_a_paused_project_is_not_checked_by_the_sweep_or_the_job(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // the add's check
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/pause'))->assertStatus(200);
+        $this->makeDue($id);
+        $this->rememberLog($dir);
+        @unlink($this->logPathFor($dir)); // fresh log
+
+        $this->runScan(); // the sweep: the project is paused, so it is not a candidate
+        CheckProjectJob::dispatch($id);
+        $this->workQueueOnce(); // the job: the project is paused, so it returns without checking
+
+        $this->assertWrapperLogEmpty($dir, 'a paused project is not checked by the sweep or the job (git is never started)');
+    }
+
+    public function test_resume_checks_now(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // the add's check
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/pause'))->assertStatus(200);
+        $this->rememberLog($dir);
+        @unlink($this->logPathFor($dir)); // fresh log
+
+        $this->actingAs($user)->post($this->api('/projects/'.$id.'/resume')); // resume (queues a job, due now)
+        $this->workQueueOnce(); // the job checks it
+
+        $this->assertSame(1, $this->statusCalls($dir), 'resume checks now (one status call)');
     }
 
     // ------------------------------------------------------------------

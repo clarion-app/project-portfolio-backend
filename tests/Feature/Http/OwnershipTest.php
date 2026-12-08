@@ -82,6 +82,38 @@ class OwnershipTest extends TestCase
         $this->assertSame($theirs->status(), $unknown->status(), 'another user\'s project is 404, identical to an unknown id');
     }
 
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function actionRoutes(): array
+    {
+        return [
+            'check'  => ['check', 'post'],
+            'pause'  => ['pause', 'post'],
+            'resume' => ['resume', 'post'],
+            'remove' => ['remove', 'delete'],
+        ];
+    }
+
+    #[DataProvider('actionRoutes')]
+    #[Test]
+    public function another_users_project_is_404_on_every_action_identical_to_an_unknown_id(string $label, string $method): void
+    {
+        $owner = $this->makeUser();
+        $other = $this->makeUser();
+        $projectId = $this->seedAdded($this->code, $owner->id);
+
+        // The remove is `DELETE /projects/{id}` (T084); the others are
+        // `POST /projects/{id}/check|pause|resume`.
+        $theirsPath = $label === 'remove' ? '/projects/'.$projectId : '/projects/'.$projectId.'/'.$label;
+        $unknownPath = $label === 'remove' ? '/projects/'.Str::uuid() : '/projects/'.Str::uuid().'/'.$label;
+
+        $theirs = $this->actingAs($other)->$method($this->api($theirsPath));
+        $unknown = $this->actingAs($other)->$method($this->api($unknownPath));
+
+        $theirs->assertStatus(404);
+        $unknown->assertStatus(404);
+        $this->assertSame($theirs->status(), $unknown->status(), "another user's project is 404 on {$label}, identical to an unknown id");
+    }
+
     /** @return array<string, array{0: string}> */
     public static function routes(): array
     {

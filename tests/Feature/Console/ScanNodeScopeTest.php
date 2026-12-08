@@ -22,10 +22,14 @@ class ScanNodeScopeTest extends TestCase
     /** The wrapper log paths this test reads, removed in tearDown. */
     private array $logPaths = [];
 
+    /** The wrapper logs present before the test; any other one is this test's and removed in tearDown. */
+    private array $logsBefore = [];
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->fixtures = new ProjectFixtures();
+        $this->logsBefore = glob('/tmp/pp-git-logging-*.log') ?: [];
         $this->allowRoots($this->fixtures->root());
         config(['project-portfolio.git_binary' => $this->fixtures->bin('git-logging')]);
     }
@@ -33,6 +37,11 @@ class ScanNodeScopeTest extends TestCase
     protected function tearDown(): void
     {
         foreach ($this->logPaths as $log) {
+            @unlink($log);
+        }
+        // A call made from a directory the test did not remember (the
+        // wrapper derives the log name from its working directory).
+        foreach (array_diff(glob('/tmp/pp-git-logging-*.log') ?: [], $this->logsBefore) as $log) {
             @unlink($log);
         }
         Carbon::setTestNow();
@@ -80,6 +89,54 @@ class ScanNodeScopeTest extends TestCase
         $this->assertNull($row['claim_token'], 'nothing is claimed');
         $this->assertNull($row['last_checked_at'], 'no check ran');
         $this->assertWrapperLogEmpty($dir, 'git is never started');
+    }
+
+    // ------------------------------------------------------------------
+    // Q-C2 orphan part (T081): a removal on the other node leaves this
+    // node's location row, which the next scan deletes before picking
+    // candidates; a re-add before that scan is accepted at once.
+
+    public function test_a_removal_on_another_node_leaves_a_location_row_that_the_scan_deletes(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // checks it on node A
+        $this->rememberLog($dir);
+        @unlink($this->logPathFor($dir)); // fresh log (the add's check already wrote to it)
+
+        // A removal on node B: the record is trashed and A's location row
+        // is left (a removal deletes only the removing node's row).
+        DB::table('project_portfolio_projects')->where('id', $id)->update(['deleted_at' => Carbon::now('UTC')->toDateTimeString()]);
+        $this->assertNotNull($this->locationRow($id, self::NODE_A, allowEmpty: true), 'A\'s location row is left (an orphan)');
+
+        // A's next scan deletes it before picking candidates.
+        $this->runScan();
+
+        $this->assertNull($this->locationRow($id, self::NODE_A, allowEmpty: true), 'A\'s next scan deletes the orphan row');
+        $this->assertWrapperLogEmpty($dir, 'no file is touched and git is never started');
+    }
+
+    public function test_a_re_add_before_the_scan_is_accepted_at_once_as_a_new_project(): void
+    {
+        $dir = $this->fixtures->gitRepo('repo');
+        $user = $this->makeUser();
+        $id = $this->add($dir, $user);
+        $this->workQueueOnce(); // checks it on node A
+
+        // A removal on node B: the record is trashed and A's location row
+        // is left (an orphan).
+        DB::table('project_portfolio_projects')->where('id', $id)->update(['deleted_at' => Carbon::now('UTC')->toDateTimeString()]);
+
+        // Before that scan, re-adding the same path on A is accepted at
+        // once as a new project (the orphan row is dropped inline).
+        $reAdd = $this->actingAs($user)->post($this->api('/projects'), ['path' => $dir]);
+        $reAdd->assertStatus(201, $reAdd->getContent());
+        $newId = (string) $reAdd->json('id');
+        $this->assertNotSame($id, $newId, 'the re-add is a new project');
+
+        // The orphan row was dropped inline: one location row for the path.
+        $this->assertSame(1, DB::table('project_portfolio_locations')->where('node_id', self::NODE_A)->where('path_hash', hash('sha256', $dir))->count(), 'the orphan row was dropped inline');
     }
 
     // ------------------------------------------------------------------

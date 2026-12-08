@@ -103,6 +103,32 @@ class ReAddTest extends TestCase
         $this->assertNothingCreated($bridge, 1, 0, 0);
     }
 
+    #[Test]
+    public function a_re_add_right_after_a_removal_is_a_new_project_and_the_trashed_record_stays_trashed(): void
+    {
+        $user = $this->makeUser();
+
+        // Add and check.
+        $add = $this->actingAs($user)->post($this->api('/projects'), ['path' => $this->code]);
+        $add->assertStatus(201, $add->getContent());
+        $removedId = (string) $add->json('id');
+        $this->workQueueOnce(); // the add's check
+
+        // Remove.
+        $this->actingAs($user)->delete($this->api('/projects/'.$removedId))->assertStatus(204);
+
+        // Re-add the same path.
+        $reAdd = $this->actingAs($user)->post($this->api('/projects'), ['path' => $this->code]);
+        $reAdd->assertStatus(201, $reAdd->getContent());
+        $newId = (string) $reAdd->json('id');
+
+        $this->assertNotSame($removedId, $newId, 'the re-add is a new project (a new random id)');
+
+        $trashed = DB::table('project_portfolio_projects')->where('id', $removedId)->first();
+        $this->assertNotNull($trashed, 'the trashed record still exists');
+        $this->assertNotNull($trashed->deleted_at, 'the trashed record stays trashed (never restored)');
+    }
+
     /**
      * Insert a live project record (no location row) with the given attributes
      * (plus the bridge/timestamp columns). Returns the project id.
