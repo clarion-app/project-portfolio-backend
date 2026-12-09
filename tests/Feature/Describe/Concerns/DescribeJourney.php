@@ -5,6 +5,7 @@ namespace Tests\Feature\Describe\Concerns;
 use Carbon\Carbon;
 use ClarionApp\Backend\Models\User;
 use ClarionApp\LlmClient\Models\Server;
+use ClarionApp\LlmClient\Models\UsageRecord;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ModelStandIn\ModelStandIn;
@@ -184,6 +185,52 @@ trait DescribeJourney
         foreach ([ModelStandIn::TOKEN, 'secret', 'SECRET', 'user:', $standIn->hostPort(), 'rejected key', (string) $server->id] as $leak) {
             $this->assertStringNotContainsString($leak, $sentence, "no {$leak} in the sentence");
         }
+    }
+
+    /**
+     * Run $action once, inside the next job that asks a model, after the
+     * model server has answered and before the job records the answer: at
+     * the moment llm-client's usage record for the request is created, once
+     * that write has committed. The fast suite's in-memory database cannot
+     * be reached from another process, so this is where "during the
+     * request" happens here; the real-engine tests hold the stand-in's
+     * answer on a FIFO instead.
+     *
+     * The returned object's `ran` is true once $action has run, and
+     * `error` holds the class and message of anything it threw (the job
+     * would otherwise swallow it).
+     */
+    protected function duringTheRequest(callable $action): \stdClass
+    {
+        $state = new \stdClass();
+        $state->armed = true;
+        $state->ran = false;
+        $state->error = null;
+
+        UsageRecord::created(static function () use ($state, $action): void {
+            if (! $state->armed) {
+                return;
+            }
+            $state->armed = false;
+
+            DB::afterCommit(static function () use ($state, $action): void {
+                try {
+                    $action();
+                } catch (\Throwable $e) {
+                    $state->error = $e::class.': '.$e->getMessage();
+                }
+                $state->ran = true;
+            });
+        });
+
+        return $state;
+    }
+
+    /** The action given to duringTheRequest() ran, and threw nothing. */
+    protected function assertRanDuringTheRequest(\stdClass $state): void
+    {
+        $this->assertNull($state->error, 'the action during the request threw');
+        $this->assertTrue($state->ran, 'premise: the action ran during the request');
     }
 
     /** The node's run lane row (fails when absent). */
