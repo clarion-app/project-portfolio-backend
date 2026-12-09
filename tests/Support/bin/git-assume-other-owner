@@ -1,0 +1,8 @@
+#!/bin/sh
+# Make git's own ownership check fail for every repository, the way git's
+# test suite does (t0033), then run the real git. With
+# `-c safe.directory=<path>` the same call reads normally, which shows the
+# refusal is the ownership check and nothing else.
+GIT_TEST_ASSUME_DIFFERENT_OWNER=1
+export GIT_TEST_ASSUME_DIFFERENT_OWNER
+exec $(command -v git) "$@"

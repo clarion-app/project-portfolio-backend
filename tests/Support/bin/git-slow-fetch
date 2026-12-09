@@ -1,0 +1,26 @@
+#!/bin/sh
+# Wait before a `fetch` call only, then run the real git. The control file
+# (derived from $PWD, because the pull runner replaces the environment)
+# holds the seconds on its first line. Each delayed call appends
+# "start <epoch> <pid>" before the wait and "end <epoch> <pid>" after it to
+# the control file's `.log`. Without a control file every call runs at once.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+CONTROL="/tmp/pp-git-slow-fetch-${H}.ctl"
+if [ -f "$CONTROL" ]; then
+  SUB=""
+  SKIP=0
+  for ARG in "$@"; do
+    if [ "$SKIP" = 1 ]; then SKIP=0; continue; fi
+    case "$ARG" in
+      -c) SKIP=1 ;;
+      -*) ;;
+      *) SUB="$ARG"; break ;;
+    esac
+  done
+  if [ "$SUB" = "fetch" ]; then
+    echo "start $(date +%s.%N) $$" >> "${CONTROL}.log"
+    sleep "$(sed -n 1p "$CONTROL")"
+    echo "end $(date +%s.%N) $$" >> "${CONTROL}.log"
+  fi
+fi
+exec $(command -v git) "$@"

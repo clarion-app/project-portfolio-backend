@@ -1,0 +1,30 @@
+#!/bin/sh
+# At a `merge` call: create <git-dir>/index.lock, then sleep for the
+# seconds on the control file's first line (default 600), so a time limit
+# on the merge stops it while the lock is held. The lock is never removed.
+# Every other call runs the real git at once. The control file is derived
+# from $PWD, because the pull runner replaces the environment; without one
+# every call runs at once.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+CONTROL="/tmp/pp-git-lock-on-merge-${H}.ctl"
+if [ -f "$CONTROL" ]; then
+  SUB=""
+  GITDIR=""
+  SKIP=0
+  for ARG in "$@"; do
+    if [ "$SKIP" = 1 ]; then SKIP=0; continue; fi
+    case "$ARG" in
+      -c) SKIP=1 ;;
+      --git-dir=*) GITDIR="${ARG#--git-dir=}" ;;
+      -*) ;;
+      *) SUB="$ARG"; break ;;
+    esac
+  done
+  if [ "$SUB" = "merge" ]; then
+    [ -n "$GITDIR" ] || GITDIR="$PWD/.git"
+    : > "$GITDIR/index.lock"
+    WAIT=$(sed -n 1p "$CONTROL")
+    sleep "${WAIT:-600}"
+  fi
+fi
+exec $(command -v git) "$@"

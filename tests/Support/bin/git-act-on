@@ -1,0 +1,82 @@
+#!/bin/sh
+# Do one user action at an exact step of a git run, then run the real git.
+# At the first call whose subcommand (the first argument after the
+# `-c name=value` pairs and `--` options) is the control file's trigger,
+# and, when the control file names one, that has an argument starting with
+# the required text, perform exactly one action, mark it done, then run the
+# real git for the call. Every other call runs the real git at once.
+#
+# The control file (derived from $PWD, because the pull runner replaces the
+# environment) has five lines: trigger, required argument (may be empty),
+# action, path (relative to the work tree), argument. Actions:
+#   commit  an empty commit on the current branch, subject = argument
+#           (real git, hooks off, fixed identity and date)
+#   write   the bytes of the control file's `.bytes` file written to path
+#   add     `git add -- path` (real git, hooks off)
+#   lock    an empty index.lock created in the git dir
+#   chmod   `chmod <argument> path`
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+CONTROL="/tmp/pp-git-act-on-${H}.ctl"
+if [ -f "$CONTROL" ] && [ ! -e "${CONTROL}.done" ]; then
+  SUB=""
+  WT="$PWD"
+  GITDIR=""
+  SKIP=0
+  for ARG in "$@"; do
+    if [ "$SKIP" = 1 ]; then SKIP=0; continue; fi
+    case "$ARG" in
+      -c) SKIP=1 ;;
+      --git-dir=*) GITDIR="${ARG#--git-dir=}" ;;
+      --work-tree=*) WT="${ARG#--work-tree=}" ;;
+      -*) ;;
+      *) SUB="$ARG"; break ;;
+    esac
+  done
+  [ -n "$GITDIR" ] || GITDIR="$WT/.git"
+  TRIGGER=$(sed -n 1p "$CONTROL")
+  REQUIRED=$(sed -n 2p "$CONTROL")
+  MATCH=0
+  if [ "$SUB" = "$TRIGGER" ]; then
+    if [ -z "$REQUIRED" ]; then
+      MATCH=1
+    else
+      for ARG in "$@"; do
+        case "$ARG" in
+          "$REQUIRED"*) MATCH=1 ;;
+        esac
+      done
+    fi
+  fi
+  if [ "$MATCH" = 1 ]; then
+    : > "${CONTROL}.done"
+    ACTION=$(sed -n 3p "$CONTROL")
+    TARGET=$(sed -n 4p "$CONTROL")
+    VALUE=$(sed -n 5p "$CONTROL")
+    REAL=$(command -v git)
+    case "$ACTION" in
+      commit)
+        GIT_AUTHOR_NAME='Fixture Author' GIT_AUTHOR_EMAIL='fixture@example.test' \
+        GIT_COMMITTER_NAME='Fixture Author' GIT_COMMITTER_EMAIL='fixture@example.test' \
+        GIT_AUTHOR_DATE='2026-06-01T00:00:00Z' GIT_COMMITTER_DATE='2026-06-01T00:00:00Z' \
+        GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+          "$REAL" --git-dir="$GITDIR" --work-tree="$WT" -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            -c commit.gpgSign=false commit -q --allow-empty -m "$VALUE" >/dev/null 2>&1
+        ;;
+      write)
+        cat "${CONTROL}.bytes" > "$WT/$TARGET"
+        ;;
+      add)
+        GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+          "$REAL" --git-dir="$GITDIR" --work-tree="$WT" -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            add -- "$TARGET" >/dev/null 2>&1
+        ;;
+      lock)
+        : > "$GITDIR/index.lock"
+        ;;
+      chmod)
+        chmod "$VALUE" "$WT/$TARGET"
+        ;;
+    esac
+  fi
+fi
+exec $(command -v git) "$@"

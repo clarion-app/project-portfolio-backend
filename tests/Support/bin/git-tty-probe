@@ -1,0 +1,12 @@
+#!/bin/sh
+# Log whether /dev/tty can be opened by this process (it can only when the
+# process has a controlling terminal), then run the real git. The log is
+# derived from $PWD, because the pull runner replaces the environment.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+LOG="/tmp/pp-git-tty-probe-${H}.log"
+if ( : < /dev/tty ) 2>/dev/null; then
+  echo "tty: open" >> "$LOG"
+else
+  echo "tty: none" >> "$LOG"
+fi
+exec $(command -v git) "$@"

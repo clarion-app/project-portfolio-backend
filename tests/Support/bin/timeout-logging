@@ -1,0 +1,8 @@
+#!/bin/sh
+# Log this process's pid and its arguments, then run the real `timeout`
+# with the same arguments (exec: same pid). The log is derived from $PWD,
+# because the pull runner replaces the environment.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+LOG="/tmp/pp-timeout-logging-${H}.log"
+echo "pid: $$ args: $*" >> "$LOG"
+exec $(command -v timeout) "$@"
