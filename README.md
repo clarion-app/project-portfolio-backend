@@ -10,7 +10,7 @@ The backend of `@clarion-app/project-portfolio`. You add directories on a Clario
 
 Nothing on disk is ever written: the node only reads.
 
-Each project can also get a short description, about 80 words, written by a language model that you choose for the node. See [Project descriptions](#project-descriptions).
+Each project can also get a short description, about 80 words, written by a language model that you choose for the node. See [Project descriptions](#project-descriptions). The same model writes dated change notes: one to three sentences saying what changed in a project since its last note, at most one an hour. See [Change notes](#change-notes).
 
 ## Configuration
 
@@ -19,14 +19,14 @@ Each project can also get a short description, about 80 words, written by a lang
 | `PROJECT_PORTFOLIO_ALLOWED_ROOTS` | empty | A `:`-separated list of directories that projects may live under. Each entry is resolved with `realpath`. While the list is empty, nothing can be added on this node. |
 | `PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES` | `15` | How often each project is checked. |
 | `PROJECT_PORTFOLIO_GIT_BINARY` | `git` | The git program used by the checks. |
-| `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN` | `20` | The most description requests one run may send. A run starts at most once a minute. |
-| `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY` | `200` | The most description requests the node may send in any rolling 24 hours. |
+| `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN` | `20` | The most model requests one run may send, descriptions and change notes together. A run starts at most once a minute. |
+| `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY` | `200` | The most model requests the node may send in any rolling 24 hours, descriptions and change notes together. |
 
-Both limits must be whole numbers of at least 0; anything else stops the application from booting with a message naming the key. `0` in either turns descriptions off on the node. Run `php artisan config:clear` (or `config:cache`) after changing them.
+The two limits kept their names when change notes were added, so existing configuration still applies; they now count both kinds of request. Both must be whole numbers of at least 0; anything else stops the application from booting with a message naming the key. `0` in either turns descriptions and change notes off on the node. Run `php artisan config:clear` (or `config:cache`) after changing them.
 
 **Requirements:**
 
-- `clarion-app/llm-client` (the assistant), a Composer dependency, with its own migrations run on the node: descriptions are sent through it. When the assistant is not available on a node, its facts are still checked, but descriptions and the analysis model setting are unavailable there.
+- `clarion-app/llm-client` (the assistant), a Composer dependency, with its own migrations run on the node: descriptions and change notes are sent through it. When the assistant is not available on a node, its facts are still checked, but descriptions, change notes and the analysis model setting are unavailable there.
 - git 2.45 or newer. It refuses lazy fetches in partial clones; older versions still block every network transport.
 - The operating system account that runs the scheduler and the queue worker needs **read** access to every project. No write access is wanted.
 - The add request checks readability under the web server's account. That check is only advisory: when the background account cannot read the directory, the first check shows the project's `unreadable` error.
@@ -35,6 +35,10 @@ Both limits must be whole numbers of at least 0; anything else stops the applica
 **Deployment:** run the migration on every node before adding projects on any of them. The project record is shared between nodes through the MultiChain bridge.
 
 **Upgrading to descriptions:** run the package migration on **every** node of the network before deploying the new code to **any** of them. The upgrade adds four columns to the shared project record (`description`, `description_at`, `description_model`, `description_fingerprint`), and every save after the upgrade publishes them. A node that has not run the migration cannot apply those items: it stops on the unknown column until it is migrated.
+
+**Upgrading to change notes:** again, run the package migration on **every** node before deploying the new code to **any** of them. The migration (`2026_12_10_000001_add_change_notes`) adds one shared table, `project_portfolio_change_notes`, whose rows are published to the other nodes; a node without that table cannot apply them. It also adds per-node state (see [Per-node tables](#per-node-tables)). It is additive: running it twice changes nothing, and no existing column changes.
+
+Upgrading causes no burst of requests. Each existing project gets its starting point from its next check, silently: no note is written for its past history, and nothing is sent until the project changes after that check.
 
 ## How checks run
 
@@ -73,6 +77,10 @@ On the old node, the next sweep sees that the record names another holder with a
 - **A check that was already running on the old node finishes after the move.** It can publish the old node's facts with the old claim. The new holder sees its own claim as stale and reasserts it at its next sweep (within a minute plus replication lag), then checks again.
 - **Two moves to different nodes at once.** The higher claim wins everywhere, and the losing node drops its row.
 - **A removal that races the holder's check.** It can briefly bring the project back. Remove it again.
+
+One case is not self-correcting but harmless: **Remove** and **Move here** for the same project pressed at the same moment on a node that does not yet have a row for it. MariaDB can then pick the removal as a deadlock victim, and the removal answers 500. Nothing is left half done; press Remove again. (The move side retries such a conflict up to three times and no longer fails this way.)
+
+For change notes after a move, see [Moves, pauses and removals](#moves-pauses-and-removals).
 
 ## Project descriptions
 
@@ -122,9 +130,9 @@ Each part is placed between markers carrying a random code, so the material cann
 
 ### Limits and failures
 
-Every attempt that may have reached the server counts towards `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY`, including one that failed because the server could not be reached, timed out or answered with an error. Requests refused before sending (a spending limit or an invalid request) do not count.
+Descriptions and change notes share these limits, the back-off and the one-request-at-a-time rule (see [Change notes](#change-notes)). Every attempt that may have reached the server counts towards `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY`, including one that failed because the server could not be reached, timed out or answered with an error. Requests refused before sending (a spending limit or an invalid request) do not count.
 
-- **Server failure** (unreachable, timed out, an error answer): the run ends and the node pauses descriptions for one scan interval (`PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES`). A server that is down therefore uses at most one request of the daily limit per scan interval. The project shows the assistant's failure sentence and is tried again after its next check.
+- **Server failure** (unreachable, timed out, an error answer): the run ends and the node pauses all model requests, descriptions and change notes, for one scan interval (`PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES`). A server that is down therefore uses at most one request of the daily limit per scan interval. The project shows the assistant's failure sentence and is tried again after its next check.
 - **Server removed** from the assistant: the run ends and nothing more is sent until another server is chosen.
 - **Spending limit or invalid request** for an owner: that owner's projects are skipped for the rest of the run.
 - **No usable text:** the project is marked failed; the run continues.
@@ -150,16 +158,109 @@ A project shows **Summary pending** while it needs a description. On the node th
 | `last_failed` | The sentence of the last failure. |
 | `server_backoff` | The chosen model server failed recently. Descriptions resume after a short pause. |
 | `once_a_day` | A project gets at most one new description a day. (With `eligible_at`.) |
-| `daily_limit` | This node has made its daily number of description requests. Descriptions continue as the count drops. |
-| `waiting` | Waiting for its turn. Descriptions are written one at a time, a limited number each minute. |
+| `daily_limit` | This node has made its daily number of model requests. Descriptions continue as the count drops. |
+| `waiting` | Waiting for its turn. Model requests are made one at a time, a limited number each minute. |
+
+The `daily_limit` and `waiting` sentences said "description requests" and "Descriptions are written one at a time" before change notes were added; they now say "model requests", because the count and the queue cover both kinds.
+
+Summary pending also covers an owed change note; see [Summary pending for change notes](#summary-pending-for-change-notes).
 
 On other nodes a project without a description shows Summary pending with no reason. Nothing stores "pending": it is worked out each time a project is read.
 
 ### Per-node tables
 
-`project_portfolio_settings`, `project_portfolio_describe_lanes`, `project_portfolio_description_requests` and `project_portfolio_model_tests` stay on the node; no MultiChain stream is created for them. The request count keeps 48 hours of rows and prunes older ones.
+`project_portfolio_settings`, `project_portfolio_describe_lanes`, `project_portfolio_description_requests`, `project_portfolio_model_tests` and `project_portfolio_note_listings` stay on the node; no MultiChain stream is created for them. So do the change-note columns of `project_portfolio_locations` (the starting point, what the last check saw, the hour anchor after a move and the attempt bookkeeping). The request count keeps 48 hours of rows, of both kinds, and prunes older ones. The only shared table change notes add is `project_portfolio_change_notes`.
 
 **A known, self-correcting case.** An old holder can publish a stale copy of the whole project record, which puts an older description back on the other nodes. Whether a description is needed and when the next one is due are both read from the shared record, so the holder sees the project as needing a description and writes it again: one extra request, never a loop.
+
+## Change notes
+
+A change note is one to three sentences of plain text saying what changed in a project during a period, for example "Three commits tightened the scan's time limit and added tests for rewritten history." Each note keeps the time it was written, the period it covers (from the previous starting point to the moment its material was read), the model that wrote it and the kind of change: `commits`, `branch_switched`, `history_rewritten`, `uncommitted` (a repository) or `files` (a plain directory). Notes are part of the owner's shared data, so every node of the owner shows them; only the node that holds the project writes them. A note is never edited after it is written.
+
+Notes use the analysis model chosen in **Settings** (see [Setting up](#setting-up)); there is nothing more to configure.
+
+### When a note is owed
+
+Each project held by this node has a **starting point**: the state its last note was written from. Each successful check compares what it sees with the starting point. The check decides this from the git status it already runs: it starts no extra git process and opens no file.
+
+- **A git repository** has changed when it points at another commit, is on another branch (or became detached), or has different uncommitted files (a file name added or gone, or a file that was modified is now deleted, and so on). A further edit to a file that was already uncommitted is not a change.
+- **A plain directory** has changed when a file was added or removed, or differs in size or modification time. Touching a file counts.
+- **Possibly secret or vendored files never produce a note on their own.** Names matching the secret patterns (`.env*`, `*.pem`, `*.key`, `*.pfx`, `id_*`, `credentials*`) and anything inside a `vendor`, `node_modules` or `.git` directory are left out of the comparison; a request at most says how many were left out.
+- Nothing else is a change. A project nobody touches gets no notes and costs no requests.
+
+The starting point is set **silently**, with no note and no request, when a project is first checked after being added, after the upgrade, after a move to this node, and when it changes between git repository and plain directory. A newly added project with years of history therefore gets no note until it changes.
+
+### At most one an hour, nothing lost
+
+- A project gets at most one note in any 60 minutes, measured from the time the previous note was written, whichever node wrote it. Changes made in the meantime wait and are covered together by the next note: three commits in 40 minutes give one note.
+- A note covers everything since the starting point, and only a written note moves the starting point. When a request fails, the model server is down for hours, the daily limit is reached or no model is chosen, nothing is lost: the next note covers the whole period since the last one.
+- A failed attempt is tried again after the project's next check.
+- A change is noted at the earliest one scan interval (`PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES`) plus about a minute after it was made, later when the hour since the previous note has not passed.
+- A note is never dated before the previous one, even if the clock moved backwards.
+
+### How notes are written
+
+Notes are a second kind of work in the same runs as descriptions: the same `project-portfolio:describe` sweep starts a run when either kind has work, the same `DescribeProjectJob` sends each request, and one request at a time is made per node. Both kinds share the per-run and daily limits and the back-off after a server failure. The order: a description of a never-described project first, then work never tried before work tried least recently, then work waiting longest.
+
+The material is read when the request is made, under the same rules as a check (fixed read-only git commands, the allowed roots, at most 20 seconds), and is never stored: not in a table, a queued job or a log line. A project paused, missing, moved away or removed while its request runs has the answer set aside.
+
+### What is sent
+
+Each request is sent as the project's owner, through the assistant, to exactly the chosen server and model, with no tools and no retry on another server. It carries fixed instructions that say the project name, branch names, commit subjects and file names are untrusted data, then sections between markers carrying a random code:
+
+- the project's name and kind (the name may equal the directory's name, because adding uses it by default; the path is never sent);
+- the period, in UTC;
+- the branch, the previous branch when it differs, and a statement when history was rewritten or the branch was switched;
+- the commit subjects of the period, newest first (at most 200, each at most 200 characters); when the earlier commit no longer exists or the range cannot be told, the 20 newest;
+- for a repository, line counts per file (`+added -removed path`, or `binary path`), the 500 largest, with totals over every file; at most 50,000 files are read;
+- for a repository, the uncommitted file names (`new`, `modified`, `deleted`), at most 500, and how many were uncommitted at the last note;
+- for a plain directory, the files `added`, `modified` or `removed` since the starting point, the 500 largest changes. When a listing reached the scan's 5,000-file limit, the request says "The comparison was limited to the first 5,000 files."
+
+Every left-out item is counted in the text. When the commit count or the line counts cannot be read in time, the note is still written, and the request says they were not available.
+
+**Never sent:** file contents, diff bodies, the directory's path, other facts, node or user ids, and secret-pattern or vendored names (counted only).
+
+**Size.** A request is kept within an estimated 16,000 tokens, estimated as for descriptions. When the material does not fit, commit subjects, file changes and uncommitted names get 40, 40 and 20 percent of the room (a part that needs less hands the rest on), keeping the newest subjects, the largest file changes and the first names by sort order.
+
+**The answer** is cleaned as a description's is and cut to 600 characters. An answer with nothing left is a failure ("The model's answer had no usable text.").
+
+**Usage.** Each note request is a run started by the system for the project's owner, with no conversation. An answered request records its usage under source `project-portfolio`, with the server and the model, so it appears in the assistant's usage and cost views and counts against the owner's spending limits.
+
+### Failures
+
+A note's failures are handled exactly as a description's: a server failure ends the run and backs the node off for one scan interval, a removed server ends the run, a spending limit or invalid request skips the owner, and requests refused before sending do not count. The project shows the failure sentence, which is the assistant's fixed sentence or one of these:
+
+- "The model's answer had no usable text."
+- "The change note could not be saved." (for example, its publish failed)
+- "The project directory could not be found."
+- the check's own sentence when the material could not be read (for example, a git command that timed out).
+
+None contains a server's text, address or key.
+
+### Summary pending for change notes
+
+On the node that holds it, a project also shows **Summary pending** while a change note is owed and the hour since the previous note has passed. A project waiting only for the hour, or paused, or missing, does not show it for a note. When both a description and a note are pending, the reason with the higher place in the table above is shown (the description's on a tie). The note reasons:
+
+| Code | Sentence |
+|---|---|
+| `assistant_unavailable` | The assistant is not installed on this node, so change notes cannot be written here. |
+| `no_model` | No analysis model is chosen on this node. Choose one in the portfolio's Settings. |
+| `server_gone` | The chosen model server no longer exists on this node. Choose another in the portfolio's Settings. |
+| `limits_zero` | Model work is turned off on this node by its configuration. |
+| `in_progress` | A change note is being written now. |
+| `last_failed` | The sentence of the last failure. |
+| `server_backoff` | The chosen model server failed recently. Change notes resume after a short pause. |
+| `daily_limit` | This node has made its daily number of model requests. Change notes continue as the count drops. |
+| `waiting` | Waiting for its turn. Model requests are made one at a time, a limited number each minute. |
+
+### Moves, pauses and removals
+
+- **Paused or missing:** no note is requested. When the project is resumed or comes back, the next note covers the whole time since the last one.
+- **Removed:** its notes are hidden at once on every node that has received the removal, and each node then marks them deleted locally (up to 500 a minute, nothing published).
+- **Moved:** the notes stay. The new holder sets a new starting point at its first check, without a note, and writes no note within 60 minutes of that first check. Changes the old holder saw but had not yet noted are not carried over. Because every note the old holder wrote before the move is older than the new holder's first check, a note that has not yet reached the new holder cannot be followed by a second within the hour.
+- **The case left:** an old holder that was out of contact when the project moved, and has not yet received the move, still thinks it holds the project. It can write one note in the same hour as the new holder's. Once it receives the move, it sets aside any answer and drops its row.
+
+**A plain directory too large to compare.** The starting listing of a plain directory is kept on the node (`project_portfolio_note_listings`), compressed. A directory whose listing exceeds 8 MiB encoded (possible only with very long, deeply nested paths) gets no notes; its facts are still checked and shared as usual.
 
 ## API
 
@@ -170,6 +271,7 @@ All routes are under `/api/clarion-app/project-portfolio`, behind `auth:api`, an
 | `GET` | `projects` | Lists your projects. |
 | `POST` | `projects` | Adds a project. |
 | `GET` | `projects/{id}` | Shows one project. |
+| `GET` | `projects/{id}/change-notes` | Lists one project's change notes, newest first, 20 a page. |
 | `PATCH` | `projects/{id}` | Renames a project. |
 | `POST` | `projects/{id}/check` | Checks a project now. |
 | `POST` | `projects/{id}/pause` | Pauses a project's checks. |
@@ -184,7 +286,11 @@ All routes are under `/api/clarion-app/project-portfolio`, behind `auth:api`, an
 
 Each project carries `description` (`text`, `produced_at`, `model`, or `null`), `summary_pending` and `summary_pending_reason` (`code`, `message`, and `eligible_at` for `once_a_day`, or `null`). The list's `meta.analysis_model` is `set`, `unset`, `server_gone` or `unavailable`.
 
-Refusals are `{ "reason", "message" }` with a fixed sentence. The operations, the settings and Test included, are hidden from the assistant: they have no summary in the generated API document, and both package paths are added to `llm-client.api_denylist`.
+Each project also carries `latest_change_note`: its newest note (`id`, `text`, `written_at`, `period_start`, `period_end`, `model`, `change_kind`), or `null`. The list reads the latest notes of all its projects in one query.
+
+`GET projects/{id}/change-notes` answers `{ "data": [notes], "meta": { "next_cursor" } }`. Pass `next_cursor` back as `?before=` for the next page; it is `null` on the last page. A cursor that cannot be read answers `422 invalid_cursor` ("That page of change notes could not be found. Reload the project."). Another user's project, a removed project and an unknown id all answer `404`. It works on every node of the owner, whether or not that node holds the project, and it only reads.
+
+Refusals are `{ "reason", "message" }` with a fixed sentence. The operations, the settings, Test and the change-notes listing included, are hidden from the assistant: they have no summary in the generated API document, and both package paths are added to `llm-client.api_denylist`.
 
 ## Development
 
