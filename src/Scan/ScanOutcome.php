@@ -6,7 +6,8 @@ namespace ClarionApp\ProjectPortfolio\Scan;
  * The result of one check (DM: `ScanOutcome`). Carries what the writer
  * stores: the kind, the missing flag, the error (code and fixed
  * sentence), the fingerprints (per node), the git facts, the plain
- * facts, the manifest, the languages, and the computed `last_change_at`.
+ * facts, the manifest, the languages, the computed `last_change_at`, and
+ * the material fingerprint (per node; null when the listing is empty).
  *
  * Times are raw integer timestamps (seconds); the writer converts them
  * to the stored `Y-m-d H:i:s` form. An `error` or `missing` outcome
@@ -43,6 +44,7 @@ final class ScanOutcome
         public ?string $manifestDescription,
         public ?array $languages,
         public ?int $lastChangeAtTs,
+        public ?string $materialFingerprint = null,
     ) {
     }
 

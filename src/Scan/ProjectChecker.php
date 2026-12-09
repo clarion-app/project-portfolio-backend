@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Scan;
 
+use ClarionApp\ProjectPortfolio\Describe\MaterialFiles;
 use ClarionApp\ProjectPortfolio\Git\GitFailure;
 use ClarionApp\ProjectPortfolio\Git\GitRepository;
 use ClarionApp\ProjectPortfolio\Git\GitRunner;
@@ -57,7 +58,7 @@ final class ProjectChecker
         $kind = $gate->kind;
         $deadline = $gate->deadline;
 
-        // 6. Listing, facts, manifest, languages, fingerprint — all under
+        // 6. Listing, facts, manifest, languages, fingerprints — all under
         //    the check_seconds deadline (checked between the steps).
         try {
             if ($kind === 'git') {
@@ -104,6 +105,8 @@ final class ProjectChecker
         self::within($deadline);
 
         $manifest = Manifests::read($path, $files, (int) config('project-portfolio.manifest_max_bytes', 262144));
+        $materialFingerprint = MaterialFiles::fingerprint($path, $files);
+        self::within($deadline);
         $languages = self::languagesOf($files, $manifest);
         $facts = GitFacts::of($path, $statusRaw, $lastCommitRaw, $commits7d, $commits30d);
 
@@ -136,6 +139,7 @@ final class ProjectChecker
             manifestDescription: $manifest['description'] ?? null,
             languages: $languages,
             lastChangeAtTs: $lastChangeAtTs,
+            materialFingerprint: $materialFingerprint,
         );
     }
 
@@ -152,6 +156,8 @@ final class ProjectChecker
         self::within($deadline);
 
         $manifest = Manifests::read($path, $files, (int) config('project-portfolio.manifest_max_bytes', 262144));
+        $materialFingerprint = MaterialFiles::fingerprint($path, $files);
+        self::within($deadline);
         $languages = self::languagesOf($files, $manifest);
         $facts = PlainFacts::of($files);
 
@@ -184,6 +190,7 @@ final class ProjectChecker
             manifestDescription: $manifest['description'] ?? null,
             languages: $languages,
             lastChangeAtTs: $lastChangeAtTs,
+            materialFingerprint: $materialFingerprint,
         );
     }
 
@@ -319,13 +326,4 @@ final class ProjectChecker
             throw new CheckTimeout();
         }
     }
-}
-
-/**
- * The check_seconds deadline passed (checked between the steps; a hung
- * call the operating system blocks is not interrupted — its claim lapses
- * after claim_seconds, research R8).
- */
-final class CheckTimeout extends \RuntimeException
-{
 }

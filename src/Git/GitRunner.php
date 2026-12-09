@@ -4,6 +4,7 @@ namespace ClarionApp\ProjectPortfolio\Git;
 
 use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
 use ClarionApp\ProjectPortfolio\Scan\CheckTimeout;
+use ClarionApp\ProjectPortfolio\Support\TextCut;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
@@ -25,6 +26,9 @@ final class GitRunner
 {
     /** Driver names outside this set fail the check with `git_unsafe_config`. */
     private const DRIVER_NAME_PATTERN = '/^[A-Za-z0-9._-]{1,64}$/';
+
+    /** A recent commit subject's length limit, in characters. */
+    private const SUBJECT_MAX_CHARACTERS = 200;
 
     private string $gitBinary;
 
@@ -145,6 +149,32 @@ final class GitRunner
     public function commitCount(string $path, GitRepository $repo, int $sinceTs): int
     {
         return (int) trim($this->run(GitCommand::commitCount($sinceTs), $path, $repo, $this->filterOverrides($path)));
+    }
+
+    /**
+     * `log -n 20 …`: the recent commit subjects, newest first, each with
+     * control characters removed and cut to 200 characters. Empty
+     * subjects are dropped. Needs a HEAD (an unborn branch fails).
+     *
+     * @return list<string>
+     */
+    public function recentSubjects(string $path, GitRepository $repo): array
+    {
+        $output = $this->run(GitCommand::recentSubjects(), $path, $repo, $this->filterOverrides($path));
+
+        $subjects = [];
+        foreach (explode("\0", $output) as $i => $part) {
+            // Each entry is `subject NUL` followed by git's line terminator.
+            if ($i > 0 && str_starts_with($part, "\n")) {
+                $part = substr($part, 1);
+            }
+            $subject = (string) TextCut::line($part, self::SUBJECT_MAX_CHARACTERS);
+            if ($subject !== '') {
+                $subjects[] = $subject;
+            }
+        }
+
+        return $subjects;
     }
 
     /** The git-project file listing (streamed, capped). */

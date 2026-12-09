@@ -28,6 +28,9 @@ use Illuminate\Support\Facades\DB;
  * hour has passed. A saved coalescible difference sets
  * `coalesced_publish_at = now` (at most one per hour, ≤ 24 a day).
  *
+ * The material fingerprint is stored on every successful check, held or
+ * saved; it is per node and never published.
+ *
  * An error or missing outcome keeps the stored facts: the error is
  * recorded (the consecutive failures count), or `missing` is set, and
  * the next check is at the interval.
@@ -115,6 +118,9 @@ final class ScanResultWriter
                 $row->error_message = null;
                 $row->consecutive_failures = 0;
                 $row->last_success_at = $now;
+                // The material fingerprint is per node and never
+                // published, so it is not held.
+                $row->material_fingerprint = $outcome->materialFingerprint;
                 self::bookkeeping($row, $now, $interval);
                 $row->save();
 
@@ -132,6 +138,7 @@ final class ScanResultWriter
             $row->fingerprint = $outcome->fingerprint;
             $row->uncommitted_fingerprint = $outcome->uncommittedFingerprint;
             $row->head_oid = $outcome->headOid;
+            $row->material_fingerprint = $outcome->materialFingerprint;
             $row->error_code = null;
             $row->error_message = null;
             $row->consecutive_failures = 0;

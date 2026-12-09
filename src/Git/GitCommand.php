@@ -51,6 +51,12 @@ final class GitCommand
         return new self('last-commit', 'log', ['-1', '--no-show-signature', '--format=%H%x00%ct%x00%s']);
     }
 
+    /** `log -n 20 --no-show-signature --format=%s%x00`: the recent commit subjects, newest first. */
+    public static function recentSubjects(): self
+    {
+        return new self('recent-subjects', 'log', ['-n', '20', '--no-show-signature', '--format=%s%x00']);
+    }
+
     /** `rev-list --count --since-as-filter=<unix ts> HEAD` (git ≥ 2.37; the plain `--since` stops walking at the first commit older than the date, which undercounts a history whose committer dates are not monotonic — a backdated chain, a rebase, imported history). */
     public static function commitCount(int $sinceTs): self
     {
