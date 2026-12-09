@@ -90,10 +90,20 @@ final class DescriptionWriter
 
         $lane->clearAttempt();
 
+        // The project row is locked only while this attempt's location row
+        // is still there: a writer whose row is gone (swept after a move
+        // away) holds the gap a move back inserts the new row into, and
+        // must not then wait for the project row that move holds.
+        if ($location === null || $location->describe_attempt_id !== $claim->attemptId) {
+            // Moved away, repointed or removed during the request.
+            self::releaseLocation($location, $claim);
+
+            return self::continueRun($lane, $now);
+        }
+
         $project = Project::withTrashed()->where('id', $claim->projectId)->lockForUpdate()->first();
-        if ($location === null || $location->describe_attempt_id !== $claim->attemptId
-            || $project === null || $project->trashed()) {
-            // Removed, moved away or repointed during the request.
+        if ($project === null || $project->trashed()) {
+            // Removed during the request.
             self::releaseLocation($location, $claim);
 
             return self::continueRun($lane, $now);

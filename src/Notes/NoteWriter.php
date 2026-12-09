@@ -98,9 +98,18 @@ final class NoteWriter
 
         $lane->clearAttempt();
 
+        // The project row is locked only while this attempt's location row
+        // is still there: a writer whose row is gone (swept after a move
+        // away) holds the gap a move back inserts the new row into, and
+        // must not then wait for the project row that move holds.
+        if ($location === null || $location->note_attempt_id !== $claim->attemptId) {
+            self::releaseLocation($location, $claim);
+
+            return self::continueRun($lane, $now);
+        }
+
         $project = Project::withTrashed()->where('id', $claim->projectId)->lockForUpdate()->first();
-        if ($location === null || $location->note_attempt_id !== $claim->attemptId
-            || $project === null || $project->trashed()) {
+        if ($project === null || $project->trashed()) {
             self::releaseLocation($location, $claim);
 
             return self::continueRun($lane, $now);

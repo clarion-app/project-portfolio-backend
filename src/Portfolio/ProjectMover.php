@@ -16,8 +16,15 @@ use Illuminate\Support\Facades\DB;
  * lookup and the add path checks have already passed (the controller runs
  * them in the add order); this runs the database steps in one transaction:
  *
- * 1. Re-read the record owner-scoped under a row lock (two moves of the same
- *    project serialise here).
+ * 1. Lock this node's own location row for the project, then re-read the
+ *    record owner-scoped under a row lock (two moves of the same project
+ *    serialise here). The rows are taken in the order every writer takes
+ *    them (location, then project: the scan writer, the holder clean-up,
+ *    removal, and the description and note writers), so a move racing a
+ *    writer waits for it instead of deadlocking. With no own row there is
+ *    nothing a writer can hold, and the record is locked first, so two
+ *    moves of the same project here wait on the record rather than both
+ *    holding the gap their new rows are inserted into.
  * 2. This node holds the project (verdict Holds or HoldsStale) at the same
  *    real path → already_held_here. A different path repoints (U2).
  * 3. Delete this node's own location row for this project, if any (a
@@ -46,14 +53,15 @@ final class ProjectMover
     {
         $pathHash = hash('sha256', $realPath);
 
-        try {
-            return DB::transaction(static function () use ($nodeId, $userId, $projectId, $realPath, $pathHash): Project {
-                $record = Project::where('user_id', $userId)->lockForUpdate()->findOrFail($projectId);
+        // Read before the transaction opens: a plain read inside it would
+        // fix its snapshot, and the engine then refuses the locking read
+        // of a row a writer changed meanwhile (1020, "Record has changed
+        // since last read").
+        $hasOwnRow = ProjectLocation::where('node_id', $nodeId)->where('project_id', $projectId)->exists();
 
-                $own = ProjectLocation::where('node_id', $nodeId)
-                    ->where('project_id', $projectId)
-                    ->lockForUpdate()
-                    ->first();
+        try {
+            return DB::transaction(static function () use ($nodeId, $userId, $projectId, $realPath, $pathHash, $hasOwnRow): Project {
+                [$own, $record] = self::lockRows($nodeId, $userId, $projectId, $hasOwnRow);
 
                 if ($own !== null) {
                     $verdict = Holding::verdict($record, $own, $nodeId);
@@ -111,6 +119,34 @@ final class ProjectMover
 
             throw $e;
         }
+    }
+
+    /**
+     * This node's own location row (if any) and the owner-scoped record,
+     * both locked, the location row first when it existed just before the
+     * transaction (step 1). No plain read may come before these locking
+     * reads inside the transaction.
+     *
+     * @return array{0: ?ProjectLocation, 1: Project}
+     */
+    private static function lockRows(string $nodeId, string $userId, string $projectId, bool $hasOwnRow): array
+    {
+        $own = static fn () => ProjectLocation::where('node_id', $nodeId)
+            ->where('project_id', $projectId)
+            ->lockForUpdate()
+            ->first();
+        $record = static fn (): Project => Project::where('user_id', $userId)->lockForUpdate()->findOrFail($projectId);
+
+        if ($hasOwnRow) {
+            $location = $own();
+            if ($location !== null) {
+                return [$location, $record()];
+            }
+        }
+
+        $project = $record();
+
+        return [$own(), $project];
     }
 
     /** The (node_id, path_hash) unique violation from a concurrent add or move of the same path. */
