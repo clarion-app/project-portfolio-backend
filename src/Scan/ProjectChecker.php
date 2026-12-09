@@ -9,6 +9,10 @@ use ClarionApp\ProjectPortfolio\Git\GitRunner;
 use ClarionApp\ProjectPortfolio\Git\StatusParser;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Notes\NoteFingerprint;
+use ClarionApp\ProjectPortfolio\Notes\UncommittedStatus;
+use ClarionApp\ProjectPortfolio\Support\TextCut;
+use Throwable;
 
 /**
  * One check, steps 1-6 (steps 1-5 are ProjectGates). The claim is
@@ -110,6 +114,7 @@ final class ProjectChecker
         $facts = GitFacts::of($path, $statusRaw, $lastCommitRaw, $commits7d, $commits30d);
 
         [$lastChangeAtTs, $gitUncommittedSinceTs] = self::gitTimes($record, $row, $facts);
+        [$noteFingerprint, $noteUncommittedCount] = self::gitNoteState($state);
 
         return new ScanOutcome(
             kind: 'git',
@@ -139,7 +144,45 @@ final class ProjectChecker
             languages: $languages,
             lastChangeAtTs: $lastChangeAtTs,
             materialFingerprint: $materialFingerprint,
+            noteFingerprint: $noteFingerprint,
+            noteUncommittedCount: $noteUncommittedCount,
         );
+    }
+
+    /**
+     * What the check saw, for change notes, from the status it already
+     * ran (no further git process, no file opened): the note fingerprint
+     * of the head, the branch (cut as the record stores it) and the
+     * uncommitted entries without possibly secret or vendored names, and
+     * how many such entries there are. Never throws: when it cannot be
+     * computed the result is [null, null] and the writer leaves the note
+     * columns as they were, so the check's facts are still written.
+     *
+     * @return array{0: ?string, 1: ?int}
+     */
+    private static function gitNoteState(array $state): array
+    {
+        try {
+            $entries = [];
+            foreach ($state['entries'] as $entry) {
+                $path = (string) $entry['path'];
+                if (SecretPatterns::matches($path)) {
+                    continue;
+                }
+                $entries[] = ['status' => UncommittedStatus::of($entry), 'path' => $path];
+            }
+
+            $fingerprint = NoteFingerprint::git(
+                $state['oid'],
+                TextCut::cut($state['branch'], 255),
+                (bool) $state['detached'],
+                $entries,
+            );
+
+            return [$fingerprint, count($entries)];
+        } catch (Throwable) {
+            return [null, null];
+        }
     }
 
     /** The plain check, with the first-check and later rules. */
@@ -190,6 +233,10 @@ final class ProjectChecker
             languages: $languages,
             lastChangeAtTs: $lastChangeAtTs,
             materialFingerprint: $materialFingerprint,
+            // The plain note fingerprint is the scan's own plain
+            // fingerprint; the listed files become the starting listing.
+            noteFingerprint: $facts['fingerprint'],
+            plainFiles: $files,
         );
     }
 

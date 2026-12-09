@@ -126,6 +126,22 @@ class GitRepoBuilder
         return $this->head($dir);
     }
 
+    /**
+     * commit() with an explicit author and committer date ($date, ISO
+     * 8601 in UTC) instead of the next one of the sequence, for history
+     * that spans years. Returns the new head.
+     *
+     * @param array<string, string|null> $files
+     */
+    public function commitAt(string $dir, string $date, string $subject, array $files = []): string
+    {
+        $this->writeFiles($dir, $files);
+        $this->git($dir, ['add', '-A']);
+        $this->git($dir, ['commit', '-q', '--allow-empty', '-m', $subject], $date);
+
+        return $this->head($dir);
+    }
+
     /** Replace the head commit with one of $subject (and the staged changes); returns the new head. */
     public function amend(string $dir, string $subject): string
     {

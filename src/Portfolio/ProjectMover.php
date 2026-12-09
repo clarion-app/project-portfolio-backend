@@ -92,6 +92,11 @@ final class ProjectMover
                     'path_hash'          => $pathHash,
                     'next_check_at'      => now(),
                     'check_requested_at' => now(),
+                    // The hourly rule for change notes also counts from
+                    // the move (then from this row's first check), so the
+                    // new holder writes no note within the hour of a note
+                    // the old holder wrote that has not reached it yet.
+                    'note_hour_from'     => now(),
                 ]);
                 $location->save();
 

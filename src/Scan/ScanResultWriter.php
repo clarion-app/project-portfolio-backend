@@ -2,13 +2,18 @@
 
 namespace ClarionApp\ProjectPortfolio\Scan;
 
+use ClarionApp\ProjectPortfolio\Models\NoteListing;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
+use ClarionApp\ProjectPortfolio\Notes\NoteListingCodec;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The writer fence. One transaction: lock the location row,
@@ -31,9 +36,17 @@ use Illuminate\Support\Facades\DB;
  * The material fingerprint is stored on every successful check, held or
  * saved; it is per node and never published.
  *
+ * The change-note state is recorded on every successful check, held or
+ * saved (it is per node and never published): with no starting point, or
+ * one of the other kind, the starting point is set silently from what the
+ * check saw (plus the listing for a plain directory); otherwise what the
+ * check saw is stored and a note is owed from the first check that saw it
+ * differ from the starting point, until it is equal again. Nothing on the
+ * note side makes the write fail.
+ *
  * An error or missing outcome keeps the stored facts: the error is
  * recorded (the consecutive failures count), or `missing` is set, and
- * the next check is at the interval.
+ * the next check is at the interval. Neither touches the note columns.
  */
 final class ScanResultWriter
 {
@@ -121,6 +134,7 @@ final class ScanResultWriter
                 // The material fingerprint is per node and never
                 // published, so it is not held.
                 $row->material_fingerprint = $outcome->materialFingerprint;
+                self::noteState($row, $nodeId, $projectId, $outcome, $now);
                 self::bookkeeping($row, $now, $interval);
                 $row->save();
 
@@ -143,9 +157,106 @@ final class ScanResultWriter
             $row->error_message = null;
             $row->consecutive_failures = 0;
             $row->last_success_at = $now;
+            self::noteState($row, $nodeId, $projectId, $outcome, $now);
             self::bookkeeping($row, $now, $interval);
             $row->save();
         });
+    }
+
+    /**
+     * The change-note columns of a successful check (the location row is
+     * locked, then the project; the listing comes last).
+     *
+     * - No starting point, or one of another kind: the starting point is
+     *   what the check saw, seen = the same, nothing owed. A row with no
+     *   starting point whose hour anchor is set (a row a move created)
+     *   moves the anchor to this check's time.
+     * - Otherwise seen = what the check saw; owed from now when it differs
+     *   from the starting point and was not owed yet, kept while it
+     *   differs, cleared when equal.
+     *
+     * A check that could not compute its note fingerprint leaves every
+     * note column as it was.
+     */
+    private static function noteState(ProjectLocation $row, string $nodeId, string $projectId, ScanOutcome $outcome, Carbon $now): void
+    {
+        $seen = $outcome->noteFingerprint;
+        if ($seen === null || ($outcome->kind !== 'git' && $outcome->kind !== 'plain')) {
+            return;
+        }
+
+        if ($row->note_base_fingerprint === null || $row->note_base_kind !== $outcome->kind) {
+            if ($row->note_base_fingerprint === null && $row->note_hour_from !== null) {
+                $row->note_hour_from = $now;
+            }
+
+            $git = $outcome->kind === 'git';
+            $row->note_base_kind = $outcome->kind;
+            $row->note_base_fingerprint = $seen;
+            $row->note_base_head_oid = $git ? $outcome->headOid : null;
+            $row->note_base_branch = $git && ! $outcome->gitDetached ? $outcome->gitBranch : null;
+            $row->note_base_detached = $git && $outcome->gitDetached;
+            $row->note_base_uncommitted_count = $git ? (int) $outcome->noteUncommittedCount : null;
+            $row->note_base_at = $now;
+            $row->note_seen_fingerprint = $seen;
+            $row->note_owed_since = null;
+
+            if (! $git) {
+                self::storeListing($nodeId, $projectId, $seen, $outcome);
+            }
+
+            return;
+        }
+
+        $row->note_seen_fingerprint = $seen;
+        if ($seen === $row->note_base_fingerprint) {
+            $row->note_owed_since = null;
+        } elseif ($row->note_owed_since === null) {
+            $row->note_owed_since = $now;
+        }
+    }
+
+    /**
+     * Store a plain starting point's listing: one upsert on the primary
+     * key while the location row is locked (never insert-or-ignore then
+     * lock). A listing the codec refuses (too large) is not stored, and
+     * any listing of the project is deleted, so a stale one is never
+     * taken for this starting point. Any other failure is logged and the
+     * scan's write goes on (in its own savepoint, so the rest of the write
+     * is kept); a deadlock, which has already rolled the whole transaction
+     * back, is passed on like any other failed write.
+     */
+    private static function storeListing(string $nodeId, string $projectId, string $fingerprint, ScanOutcome $outcome): void
+    {
+        $files = $outcome->plainFiles;
+        try {
+            $entries = $files === null ? null : NoteListingCodec::encode($files);
+        } catch (Throwable) {
+            $entries = null;
+        }
+
+        try {
+            DB::transaction(static function () use ($nodeId, $projectId, $fingerprint, $files, $entries, $outcome): void {
+                if ($entries === null) {
+                    NoteListing::where('node_id', $nodeId)->where('project_id', $projectId)->delete();
+
+                    return;
+                }
+
+                NoteListing::query()->upsert([[
+                    'node_id'     => $nodeId,
+                    'project_id'  => $projectId,
+                    'fingerprint' => $fingerprint,
+                    'entries'     => $entries,
+                    'entry_count' => count((array) $files),
+                    'capped'      => $outcome->fileCountCapped,
+                ]], ['node_id', 'project_id'], ['fingerprint', 'entries', 'entry_count', 'capped', 'updated_at']);
+            });
+        } catch (DeadlockException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            Log::warning('project-portfolio: a starting listing could not be stored', ['exception' => $e::class]);
+        }
     }
 
     /**

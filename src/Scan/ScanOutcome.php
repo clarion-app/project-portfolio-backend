@@ -9,6 +9,14 @@ namespace ClarionApp\ProjectPortfolio\Scan;
  * facts, the manifest, the languages, the computed `last_change_at`, and
  * the material fingerprint (per node; null when the listing is empty).
  *
+ * For change notes a successful outcome also carries the note
+ * fingerprint (what the check saw: git head, branch and uncommitted
+ * names, or the plain listing's fingerprint), the listed files of a plain
+ * directory (its starting listing) and, for git, how many non-secret
+ * uncommitted entries it saw. A null note fingerprint means the note
+ * state could not be computed; the writer then leaves every note column
+ * as it was.
+ *
  * Times are raw integer timestamps (seconds); the writer converts them
  * to the stored `Y-m-d H:i:s` form. An `error` or `missing` outcome
  * carries no facts: the writer keeps the stored facts and only records
@@ -45,6 +53,9 @@ final class ScanOutcome
         public ?array $languages,
         public ?int $lastChangeAtTs,
         public ?string $materialFingerprint = null,
+        public ?string $noteFingerprint = null,
+        public ?array $plainFiles = null,
+        public ?int $noteUncommittedCount = null,
     ) {
     }
 
