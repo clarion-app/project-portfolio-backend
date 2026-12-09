@@ -12,7 +12,6 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -53,7 +52,10 @@ final class DescriptionWriter
     public static function record(DescriptionClaim $claim, DescribeOutcome $outcome, CarbonInterface $now): bool
     {
         try {
-            return DB::transaction(static fn (): bool => self::write($claim, $outcome, $now));
+            return DescribeLane::decide(
+                $claim->nodeId,
+                static fn (DescribeLane $lane): bool => self::write($lane, $claim, $outcome, $now),
+            );
         } catch (Throwable) {
             self::saveFailed($claim, $now);
 
@@ -61,9 +63,8 @@ final class DescriptionWriter
         }
     }
 
-    private static function write(DescriptionClaim $claim, DescribeOutcome $outcome, CarbonInterface $now): bool
+    private static function write(DescribeLane $lane, DescriptionClaim $claim, DescribeOutcome $outcome, CarbonInterface $now): bool
     {
-        $lane = DescribeLane::lockForNode($claim->nodeId);
         $location = ProjectLocation::query()
             ->where('node_id', $claim->nodeId)
             ->where('project_id', $claim->projectId)
@@ -229,8 +230,7 @@ final class DescriptionWriter
     private static function saveFailed(DescriptionClaim $claim, CarbonInterface $now): void
     {
         try {
-            DB::transaction(static function () use ($claim, $now): void {
-                $lane = DescribeLane::lockForNode($claim->nodeId);
+            DescribeLane::decide($claim->nodeId, static function (DescribeLane $lane) use ($claim, $now): void {
                 $location = ProjectLocation::query()
                     ->where('node_id', $claim->nodeId)
                     ->where('project_id', $claim->projectId)

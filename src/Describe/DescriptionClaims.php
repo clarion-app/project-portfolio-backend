@@ -10,7 +10,6 @@ use ClarionApp\ProjectPortfolio\Models\DescribeLane;
 use ClarionApp\ProjectPortfolio\Models\DescriptionRequest;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -34,8 +33,7 @@ final class DescriptionClaims
 {
     public static function claim(string $nodeId, string $runId, string $token, CarbonInterface $now): ?DescriptionClaim
     {
-        return DB::transaction(static function () use ($nodeId, $runId, $token, $now): ?DescriptionClaim {
-            $lane = DescribeLane::lockForNode($nodeId);
+        return DescribeLane::decide($nodeId, static function (DescribeLane $lane) use ($nodeId, $runId, $token, $now): ?DescriptionClaim {
 
             if ($lane->run_id !== $runId || $lane->run_ended_at !== null || $lane->queued_token === null
                 || $lane->queued_token !== $token) {

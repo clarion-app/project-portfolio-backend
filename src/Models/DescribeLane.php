@@ -3,12 +3,14 @@
 namespace ClarionApp\ProjectPortfolio\Models;
 
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The node's describe run lane: one row per node, keyed by node_id. Every
- * description decision on the node takes this row's lock first. Never
- * bridged.
+ * description decision on the node takes this row's lock first
+ * (`decide()`). Never bridged.
  */
 class DescribeLane extends Model
 {
@@ -23,12 +25,38 @@ class DescribeLane extends Model
     protected $guarded = [];
 
     /**
-     * The node's lane, created if absent and locked for the rest of the
-     * caller's transaction. Every description decision on the node starts
+     * Run $decision in a transaction that holds the node's lane lock, with
+     * the locked lane. Every description decision on the node goes through
      * here, so they run one after another.
+     *
+     * The lane row is created first, if absent, in a statement of its own
+     * outside the deciding transaction. Inside it the row is only ever
+     * locked with `select … for update`: an insert-or-ignore there would
+     * take a shared lock on the existing row and keep it until commit, and
+     * two decisions that each hold that shared lock and wait for the
+     * exclusive one deadlock on MariaDB.
+     *
+     * @template T
+     *
+     * @param  Closure(self): T  $decision
+     * @return T
      */
-    public static function lockForNode(string $nodeId): self
+    public static function decide(string $nodeId, Closure $decision): mixed
     {
+        self::ensureForNode($nodeId);
+
+        return DB::transaction(static fn () => $decision(
+            static::query()->where('node_id', $nodeId)->lockForUpdate()->firstOrFail()
+        ));
+    }
+
+    /** Create the node's lane if it does not exist yet (lanes are never deleted). */
+    private static function ensureForNode(string $nodeId): void
+    {
+        if (static::query()->where('node_id', $nodeId)->exists()) {
+            return;
+        }
+
         $now = now();
         static::query()->insertOrIgnore([
             'node_id'    => $nodeId,
@@ -37,8 +65,6 @@ class DescribeLane extends Model
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-
-        return static::query()->where('node_id', $nodeId)->lockForUpdate()->firstOrFail();
     }
 
     /** True while the lane's attempt is within its lease. */
