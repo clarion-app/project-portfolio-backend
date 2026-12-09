@@ -386,6 +386,13 @@ abstract class TestCase extends BaseTestCase
     {
         $this->assertGreaterThan(0, DB::table('jobs')->count(), 'a job must be queued before the worker runs');
 
+        // Each job starts with fresh scoped instances, as on a real worker:
+        // the daemon forgets them before every job and `--once` is a process
+        // of its own. In-process `--once` skips that, so without it a scoped
+        // service (llm-client's budget gate, which remembers an admission
+        // for the rest of its job) would carry one job's state into the next.
+        $this->app->forgetScopedInstances();
+
         Artisan::call('queue:work', [
             'connection' => 'database',
             '--once'     => true,

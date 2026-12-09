@@ -3,6 +3,8 @@
 namespace ClarionApp\ProjectPortfolio;
 
 use ClarionApp\Backend\ClarionPackageServiceProvider;
+use ClarionApp\ProjectPortfolio\Analysis\AnalysisDispatcher;
+use ClarionApp\ProjectPortfolio\Analysis\AnalysisSettings;
 use ClarionApp\ProjectPortfolio\Analysis\ModelCatalog;
 use ClarionApp\ProjectPortfolio\Analysis\ModelGateway;
 use ClarionApp\ProjectPortfolio\Assistant\AssistantOffering;
@@ -30,6 +32,10 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
         // to a model.
         $this->app->bind(ModelCatalog::class, static fn (): ModelCatalog => new ModelCatalog());
         $this->app->bind(ModelGateway::class, static fn (): ModelGateway => new ModelGateway());
+
+        // The setting's one writer, and the one place that queues model work.
+        $this->app->bind(AnalysisSettings::class, static fn ($app): AnalysisSettings => new AnalysisSettings($app->make(ModelCatalog::class)));
+        $this->app->bind(AnalysisDispatcher::class, static fn (): AnalysisDispatcher => new AnalysisDispatcher());
     }
 
     public function boot(): void

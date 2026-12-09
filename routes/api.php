@@ -1,5 +1,6 @@
 <?php
 
+use ClarionApp\ProjectPortfolio\Http\Controllers\AnalysisSettingsController;
 use ClarionApp\ProjectPortfolio\Http\Controllers\ProjectController;
 use ClarionApp\ProjectPortfolio\Http\Middleware\AnswersJson;
 use Illuminate\Support\Facades\Route;
@@ -14,4 +15,10 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api'], 'prefix' => $thi
     Route::post('projects/{id}/resume', [ProjectController::class, 'resume'])->name('projectPortfolio.projects.resume');
     Route::delete('projects/{id}', [ProjectController::class, 'destroy'])->name('projectPortfolio.projects.remove');
     Route::post('projects/{id}/move', [ProjectController::class, 'move'])->name('projectPortfolio.projects.move');
+
+    Route::get('settings/analysis-model', [AnalysisSettingsController::class, 'show'])->name('projectPortfolio.settings.show');
+    Route::put('settings/analysis-model', [AnalysisSettingsController::class, 'update'])->name('projectPortfolio.settings.update');
+    Route::delete('settings/analysis-model', [AnalysisSettingsController::class, 'clear'])->name('projectPortfolio.settings.clear');
+    Route::post('settings/analysis-model/test', [AnalysisSettingsController::class, 'test'])->name('projectPortfolio.settings.test');
+    Route::get('settings/analysis-model/test', [AnalysisSettingsController::class, 'testResult'])->name('projectPortfolio.settings.testResult');
 });
