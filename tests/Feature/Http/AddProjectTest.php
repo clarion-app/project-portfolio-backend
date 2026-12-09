@@ -10,7 +10,7 @@ use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
 
 /**
- * US1: an accepted add answers 201 with the ProjectResource (exactly the API's
+ * An accepted add answers 201 with the ProjectResource (exactly the API's
  * keys), defaults the name to the directory name, sets first_seen_at and
  * holder_epoch, and queues one CheckProjectJob; GET /projects returns data and
  * meta (adding_enabled), and GET /projects/{id} returns the resource.

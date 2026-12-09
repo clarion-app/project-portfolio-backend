@@ -27,7 +27,7 @@ use Tests\TestCase;
  * whose body echoes the bearer token, the Host and 5,000 characters, a
  * closed port, a slow server, a reached spending ceiling, a save whose
  * publish throws. What is stored in `note_reason` and what the API shows
- * is the contract's fixed sentence, at most 255 characters, with no
+ * is the fixed sentence for that failure, at most 255 characters, with no
  * token, no credentials, no address and no body text. A server failure
  * ends the run (no second request) and backs the node off; a ceiling
  * stops only its owner's notes and is not counted.

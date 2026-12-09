@@ -12,6 +12,7 @@ use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Notes\NoteClaim;
 use ClarionApp\ProjectPortfolio\Notes\NoteNeed;
+use ClarionApp\ProjectPortfolio\Support\LockConflicts;
 use Illuminate\Support\Str;
 
 /**
@@ -34,10 +35,22 @@ use Illuminate\Support\Str;
  *
  * A note claim also carries the starting point as it is now (fingerprint
  * and time) and the latest note's `written_at`, read under the lock.
+ *
+ * The location row is marked after the counts and candidates were read,
+ * without a lock of its own; a check that saves that row in between makes
+ * MariaDB refuse the mark (1020). The engine has then rolled the whole
+ * claim back, token included, so it is run again with fresh reads
+ * (`LockConflicts::retry()`) rather than leaving the run's link unclaimed
+ * until it counts as lost.
  */
 final class WorkClaims
 {
     public static function claim(string $nodeId, string $runId, string $token, CarbonInterface $now): DescriptionClaim|NoteClaim|null
+    {
+        return LockConflicts::retry(static fn (): DescriptionClaim|NoteClaim|null => self::attempt($nodeId, $runId, $token, $now));
+    }
+
+    private static function attempt(string $nodeId, string $runId, string $token, CarbonInterface $now): DescriptionClaim|NoteClaim|null
     {
         return DescribeLane::decide($nodeId, static function (DescribeLane $lane) use ($nodeId, $runId, $token, $now): DescriptionClaim|NoteClaim|null {
 

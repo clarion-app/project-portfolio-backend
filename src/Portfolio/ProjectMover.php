@@ -7,12 +7,13 @@ use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Scan\HolderReconciler;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
+use ClarionApp\ProjectPortfolio\Support\LockConflicts;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Moving a project to this node, or pointing it at another directory on this
- * node (research R16). The request rule, the node id, the owner-scoped
+ * node. The request rule, the node id, the owner-scoped
  * lookup and the add path checks have already passed (the controller runs
  * them in the add order); this runs the database steps in one transaction:
  *
@@ -26,11 +27,10 @@ use Illuminate\Support\Facades\DB;
  *    moves of the same project here wait on the record rather than both
  *    holding the gap their new rows are inserted into.
  * 2. This node holds the project (verdict Holds or HoldsStale) at the same
- *    real path → already_held_here. A different path repoints (U2).
+ *    real path → already_held_here. A different path repoints.
  * 3. Delete this node's own location row for this project, if any (a
  *    Superseded leftover, or the held row being repointed), so it never
- *    counts as a duplicate when the project comes back to its old path
- *    (FR-042).
+ *    counts as a duplicate when the project comes back to its old path.
  * 4. Any other location row of this node at the same real path, after
  *    HolderReconciler::reconcileRow() has dropped an orphan or Superseded
  *    one → already_added. The transaction rolls back, restoring step 3.
@@ -39,8 +39,11 @@ use Illuminate\Support\Facades\DB;
  *    name and facts are kept.
  * 6. A new location row due now; the check is queued after commit.
  *
+ * A try the engine rolls back on a deadlock or a snapshot conflict is
+ * run again from the start (`LockConflicts::retry()`).
+ *
  * Nothing on disk is touched, and the old node is never contacted: its own
- * sweep drops its row when it sees the stronger claim (research R17).
+ * sweep drops its row when it sees the stronger claim.
  */
 final class ProjectMover
 {
@@ -51,12 +54,23 @@ final class ProjectMover
      */
     public static function move(string $nodeId, string $userId, string $projectId, string $realPath): Project
     {
-        $pathHash = hash('sha256', $realPath);
+        return LockConflicts::retry(static fn (): Project => self::attempt($nodeId, $userId, $projectId, $realPath));
+    }
 
-        // Read before the transaction opens: a plain read inside it would
-        // fix its snapshot, and the engine then refuses the locking read
-        // of a row a writer changed meanwhile (1020, "Record has changed
-        // since last read").
+    /**
+     * One try at the move. Whether this node has its own row is read
+     * before the transaction opens: a plain read inside it would fix its
+     * snapshot, and the engine then refuses the locking read of a row a
+     * writer changed meanwhile (1020, "Record has changed since last
+     * read"). The row can appear or disappear between that read and the
+     * locks (another move of the project to this node, a removal, the
+     * holder clean-up); a lock order chosen from a stale read can then
+     * deadlock, and the engine rolls the whole try back, so move() runs
+     * it again with a fresh read.
+     */
+    private static function attempt(string $nodeId, string $userId, string $projectId, string $realPath): Project
+    {
+        $pathHash = hash('sha256', $realPath);
         $hasOwnRow = ProjectLocation::where('node_id', $nodeId)->where('project_id', $projectId)->exists();
 
         try {
