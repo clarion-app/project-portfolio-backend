@@ -80,6 +80,10 @@ class PortfolioMigrationTest extends RealDatabaseTestCase
             'missing'               => self::BOOL_DEFAULT_FALSE,
             'created_at'            => self::DT_NULL,
             'updated_at'            => self::DT_NULL,
+            'description'           => [['varchar'], 1000, 'YES', false, null],
+            'description_at'        => self::DT_NULL,
+            'description_model'     => [['varchar'], 255, 'YES', false, null],
+            'description_fingerprint' => self::CHAR64_NULL,
             'deleted_at'            => self::DT_NULL,
         ];
     }
@@ -106,6 +110,11 @@ class PortfolioMigrationTest extends RealDatabaseTestCase
             'error_code'            => [['varchar'], 32, 'YES', false, null],
             'error_message'         => [['varchar'], 255, 'YES', false, null],
             'consecutive_failures'  => self::UINT_DEFAULT_ZERO,
+            'material_fingerprint'  => self::CHAR64_NULL,
+            'describe_attempt_id'   => self::CHAR36_NULL,
+            'describe_attempted_at' => self::DT_NULL,
+            'describe_failed_at'    => self::DT_NULL,
+            'describe_reason'       => [['varchar'], 255, 'YES', false, null],
             'created_at'            => self::DT_NULL,
             'updated_at'            => self::DT_NULL,
         ];

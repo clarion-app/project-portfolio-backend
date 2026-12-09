@@ -3,6 +3,8 @@
 namespace ClarionApp\ProjectPortfolio;
 
 use ClarionApp\Backend\ClarionPackageServiceProvider;
+use ClarionApp\ProjectPortfolio\Analysis\ModelCatalog;
+use ClarionApp\ProjectPortfolio\Analysis\ModelGateway;
 use ClarionApp\ProjectPortfolio\Assistant\AssistantOffering;
 use ClarionApp\ProjectPortfolio\Console\ScanProjectsCommand;
 use ClarionApp\ProjectPortfolio\Scan\MonotonicRunClock;
@@ -23,6 +25,11 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
         // the sweep starts its elapsed time at zero. A test may bind a
         // stepping clock over this.
         $this->app->bind(RunClock::class, static fn (): MonotonicRunClock => new MonotonicRunClock());
+
+        // The read-only list of model servers and models, and the one way
+        // to a model.
+        $this->app->bind(ModelCatalog::class, static fn (): ModelCatalog => new ModelCatalog());
+        $this->app->bind(ModelGateway::class, static fn (): ModelGateway => new ModelGateway());
     }
 
     public function boot(): void
@@ -98,6 +105,35 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
                 "project-portfolio.git_timeout_seconds must be at most check_seconds ({$gitTimeout} > {$checkSeconds})"
             );
         }
+
+        foreach (['describe_per_run_limit', 'describe_daily_limit'] as $key) {
+            if (self::wholeNumber(config("project-portfolio.{$key}")) === null) {
+                throw new RuntimeException("project-portfolio.{$key} must be an integer of at least 0");
+            }
+        }
+
+        $minimums = ['readme_max_bytes' => 1024, 'queued_pending_seconds' => 60];
+        foreach ($minimums as $key => $minimum) {
+            $value = self::wholeNumber(config("project-portfolio.{$key}"));
+            if ($value === null || $value < $minimum) {
+                throw new RuntimeException("project-portfolio.{$key} must be an integer of at least {$minimum}");
+            }
+        }
+    }
+
+    /**
+     * A whole number of at least 0, given as an integer or as its text (an
+     * environment value arrives as text); null for anything else.
+     */
+    private static function wholeNumber(mixed $value): ?int
+    {
+        if (! is_int($value) && ! is_string($value)) {
+            return null;
+        }
+
+        $number = filter_var($value, FILTER_VALIDATE_INT);
+
+        return $number === false || $number < 0 ? null : $number;
     }
 
     /**

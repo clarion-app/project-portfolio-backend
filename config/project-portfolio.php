@@ -22,4 +22,20 @@ return [
 
     // The git binary the checks invoke.
     'git_binary' => env('PROJECT_PORTFOLIO_GIT_BINARY', 'git'),
+
+    // Project descriptions. The most description requests one run may send
+    // and the most the node may send in any rolling 24 hours (each an
+    // integer >= 0; 0 sends none).
+    'describe_per_run_limit' => env('PROJECT_PORTFOLIO_DESCRIBE_PER_RUN', 20),
+    'describe_daily_limit' => env('PROJECT_PORTFOLIO_DESCRIBE_PER_DAY', 200),
+
+    // The describe sweep's mutex window (minutes).
+    'describe_mutex_minutes' => 2,
+
+    // The leading part of a README that is read (bytes, at least 1,024).
+    'readme_max_bytes' => 65536,
+
+    // A queued description job not started within this many seconds counts
+    // as lost (at least 60).
+    'queued_pending_seconds' => 900,
 ];

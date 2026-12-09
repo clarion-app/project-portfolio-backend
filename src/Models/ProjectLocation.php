@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Models;
 
+use ClarionApp\ProjectPortfolio\Support\TextCut;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -30,7 +31,19 @@ class ProjectLocation extends Model
             'last_success_at'      => 'datetime',
             'claimed_until'        => 'datetime',
             'coalesced_publish_at' => 'datetime',
+            'describe_attempted_at' => 'datetime',
+            'describe_failed_at'   => 'datetime',
         ];
+    }
+
+    /** The failure sentence of the last describe attempt is cut to one line of 255 characters. */
+    public function setAttribute($key, $value)
+    {
+        if ($key === 'describe_reason' && is_string($value)) {
+            $value = TextCut::line($value, 255);
+        }
+
+        return parent::setAttribute($key, $value);
     }
 
     /**

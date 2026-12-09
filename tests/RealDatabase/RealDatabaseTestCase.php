@@ -36,10 +36,14 @@ use Tests\RealDatabase\Support\ProvisionOutcome;
  */
 abstract class RealDatabaseTestCase extends BaseTestCase
 {
-    /** The two package tables, truncated before each test. */
+    /** The package tables, truncated before each test. */
     public const PORTFOLIO_TABLES = [
         'project_portfolio_projects',
         'project_portfolio_locations',
+        'project_portfolio_settings',
+        'project_portfolio_describe_lanes',
+        'project_portfolio_description_requests',
+        'project_portfolio_model_tests',
     ];
 
     /**

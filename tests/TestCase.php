@@ -189,6 +189,10 @@ abstract class TestCase extends BaseTestCase
             $table->dateTime('created_at')->nullable();
             $table->dateTime('updated_at')->nullable();
             $table->dateTime('deleted_at')->nullable();
+            $table->string('description', 1000)->nullable();
+            $table->dateTime('description_at')->nullable();
+            $table->string('description_model', 255)->nullable();
+            $table->char('description_fingerprint', 64)->nullable();
         });
 
         Schema::create('project_portfolio_locations', function (Blueprint $table) {
@@ -212,10 +216,76 @@ abstract class TestCase extends BaseTestCase
             $table->unsignedInteger('consecutive_failures')->default(0);
             $table->dateTime('created_at')->nullable();
             $table->dateTime('updated_at')->nullable();
+            $table->char('material_fingerprint', 64)->nullable();
+            $table->char('describe_attempt_id', 36)->nullable();
+            $table->dateTime('describe_attempted_at')->nullable();
+            $table->dateTime('describe_failed_at')->nullable();
+            $table->string('describe_reason', 255)->nullable();
 
             $table->primary(['node_id', 'project_id']);
             $table->unique(['node_id', 'path_hash']);
             $table->index(['node_id', 'next_check_at']);
+        });
+
+        // The four per-node description tables, identical to the
+        // description migration.
+        Schema::create('project_portfolio_settings', function (Blueprint $table) {
+            $table->uuid('node_id')->primary();
+            $table->uuid('server_id')->nullable();
+            $table->string('model', 255)->nullable();
+            $table->dateTime('changed_at')->nullable();
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
+        });
+
+        Schema::create('project_portfolio_describe_lanes', function (Blueprint $table) {
+            $table->uuid('node_id')->primary();
+            $table->uuid('run_id')->nullable();
+            $table->dateTime('run_started_at')->nullable();
+            $table->unsignedInteger('run_budget')->default(0);
+            $table->unsignedInteger('run_sent')->default(0);
+            $table->text('run_skip_users')->nullable();
+            $table->dateTime('run_ended_at')->nullable();
+            $table->string('run_end_reason', 32)->nullable();
+            $table->dateTime('backoff_until')->nullable();
+            $table->char('queued_token', 36)->nullable();
+            $table->dateTime('queued_at')->nullable();
+            $table->char('attempt_id', 36)->nullable();
+            $table->uuid('attempt_project_id')->nullable();
+            $table->dateTime('attempt_started_at')->nullable();
+            $table->dateTime('attempt_until')->nullable();
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
+        });
+
+        Schema::create('project_portfolio_description_requests', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('node_id');
+            $table->char('attempt_id', 36)->unique();
+            $table->uuid('project_id');
+            $table->uuid('user_id');
+            $table->dateTime('counted_at');
+            $table->dateTime('created_at')->nullable();
+
+            $table->index(['node_id', 'counted_at']);
+        });
+
+        Schema::create('project_portfolio_model_tests', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('node_id');
+            $table->uuid('user_id');
+            $table->uuid('server_id');
+            $table->string('model', 255);
+            $table->string('state', 16);
+            $table->char('token', 36)->nullable();
+            $table->dateTime('queued_at')->nullable();
+            $table->dateTime('started_at')->nullable();
+            $table->dateTime('finished_at')->nullable();
+            $table->string('reason', 255)->nullable();
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
+
+            $table->unique(['node_id', 'user_id']);
         });
 
         // The backend's local_nodes (node_id unique, name), declared by hand so

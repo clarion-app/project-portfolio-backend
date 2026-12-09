@@ -8,11 +8,11 @@ use ClarionApp\ProjectPortfolio\Git\GitRunner;
 use ClarionApp\ProjectPortfolio\Git\StatusParser;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
-use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
 
 /**
- * SCAN "One check", steps 1-6. The claim is already held (the job or the
- * sweep won it); this method never writes (the writer does).
+ * One check, steps 1-6 (steps 1-5 are ProjectGates). The claim is
+ * already held (the job or the sweep won it); this method never writes
+ * (the writer does).
  *
  * A location with no stored `fingerprint` (a new project, or the first
  * check after a move here) is checked with the first-check rules
@@ -42,70 +42,20 @@ final class ProjectChecker
             return ScanOutcome::error('check_timeout');
         }
 
-        $path = (string) $row->path;
-
-        // 1. The stored path (the real path recorded when it was added or
-        // moved) is inside the allowed roots (SCAN step 1). It is judged as
-        // stored, not resolved, so a folder moved out of the roots and
-        // linked back is "relocated" (step 2), not outside the roots. When
-        // the root entry is itself the replaced directory, the roots now
-        // resolve through the link (DM U3), so the resolved path counts too.
-        $real = realpath($path);
-        if (!AllowedRoots::contains($path) && ($real === false || !AllowedRoots::contains($real))) {
-            return ScanOutcome::error('outside_allowed');
+        // Steps 1-5: the gates (allowed roots, not a link, still a
+        // directory, not replaced, readable, the kind).
+        $gate = ProjectGates::open($row);
+        if (!$gate->ok) {
+            return $gate->isMissing()
+                ? ScanOutcome::missing()
+                : ScanOutcome::error((string) $gate->code);
         }
 
-        // 2. lstat: a symbolic link, or absent / not a directory.
-        $st = @lstat($path);
-        if ($st !== false && (($st['mode'] & 0170000) === 0120000)) {
-            return ScanOutcome::error('relocated');
-        }
-        if ($st === false || (($st['mode'] & 0170000) !== 0040000)) {
-            return ScanOutcome::missing();
-        }
-
-        // 3. A directory above it was replaced by a link.
-        if (realpath($path) !== $path) {
-            return ScanOutcome::error('relocated');
-        }
-
-        // 4. Not readable.
-        if (!self::readable($path)) {
-            return ScanOutcome::error('unreadable');
-        }
-
-        $deadline = microtime(true) + (float) config('project-portfolio.check_seconds', 20);
-        $runner = new GitRunner($deadline);
-
-        // 5. The kind.
-        $gitSt = @lstat($path.'/.git');
-        $hasGit = $gitSt !== false
-            && in_array($gitSt['mode'] & 0170000, [0040000, 0100000, 0120000], true);
-
-        $kind = 'plain';
-        $repo = null;
-        if ($hasGit) {
-            try {
-                $repo = $runner->detect($path);
-                $kind = 'git';
-            } catch (GitFailure $e) {
-                if ($e->code() === 'git_outside_allowed') {
-                    return ScanOutcome::error('git_outside_allowed');
-                }
-                // A real .git directory that git cannot read (another
-                // account's repository, a corrupt one) is an error on the
-                // project, never a silent switch to plain (spec edge case).
-                // A stray .git file or link that is not a repository is
-                // plain (R4).
-                if (($gitSt['mode'] & 0170000) === 0040000) {
-                    return ScanOutcome::error($e->code());
-                }
-                // git could not confirm $path as the repository root (the
-                // top level is elsewhere, or .git is not a repository):
-                // plain (R4).
-                $kind = 'plain';
-            }
-        }
+        $path = (string) $gate->path;
+        $runner = $gate->runner;
+        $repo = $gate->repository;
+        $kind = $gate->kind;
+        $deadline = $gate->deadline;
 
         // 6. Listing, facts, manifest, languages, fingerprint — all under
         //    the check_seconds deadline (checked between the steps).
@@ -360,23 +310,6 @@ final class ProjectChecker
         uksort($counts, static fn (string $a, string $b): int => $counts[$b] <=> $counts[$a] ?: strcmp($a, $b));
 
         return array_slice(array_keys($counts), 0, 12);
-    }
-
-    /** The `is_readable` plus `opendir` gate (mirrors the add's gate). */
-    private static function readable(string $path): bool
-    {
-        if (!is_readable($path)) {
-            return false;
-        }
-
-        $handle = @opendir($path);
-        if ($handle === false) {
-            return false;
-        }
-
-        closedir($handle);
-
-        return true;
     }
 
     /** The check_seconds deadline (checked between the steps). */

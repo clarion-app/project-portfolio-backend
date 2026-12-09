@@ -34,6 +34,8 @@ class Project extends Model
         'git_last_commit_subject' => ['line', 255],
         'manifest_name'          => ['line', 120],
         'manifest_description'   => ['line', 500],
+        'description'            => ['line', 1000],
+        'description_model'      => ['line', 255],
     ];
 
     protected function casts(): array
@@ -49,6 +51,7 @@ class Project extends Model
             'git_uncommitted_since' => 'datetime',
             'git_last_commit_at'   => 'datetime',
             'plain_newest_mtime'   => 'datetime',
+            'description_at'       => 'datetime',
             'languages'            => 'array',
         ];
     }
