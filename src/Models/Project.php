@@ -56,6 +56,25 @@ class Project extends Model
         ];
     }
 
+    /**
+     * The row as the bridge publishes it. `languages` is given in the form
+     * the table stores it (its JSON text), because a peer applies the item
+     * with a raw statement that binds each value as it is and cannot bind
+     * a list.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray()
+    {
+        $data = parent::toArray();
+
+        if (isset($data['languages']) && is_array($data['languages'])) {
+            $data['languages'] = json_encode($data['languages']);
+        }
+
+        return $data;
+    }
+
     public function setAttribute($key, $value)
     {
         if (isset(self::TEXT_CUTS[$key]) && ($value === null || is_string($value))) {

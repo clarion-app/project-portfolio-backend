@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Http\Controllers;
 
+use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
 use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\MoveProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
@@ -28,7 +29,8 @@ class ProjectController
 {
     /**
      * GET /projects — all of the user's live projects, ordered by
-     * last_change_at desc, with meta (node_id, adding_enabled).
+     * last_change_at desc, with meta (node_id, adding_enabled,
+     * analysis_model).
      */
     public function index(Request $request): JsonResponse
     {
@@ -43,6 +45,7 @@ class ProjectController
             'meta' => [
                 'node_id'        => $nodeId,
                 'adding_enabled' => $nodeId !== null && AllowedRoots::resolved() !== [],
+                'analysis_model' => DescriptionContext::for($request)->analysisModelMeta(),
             ],
         ]);
     }

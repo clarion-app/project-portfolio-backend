@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,6 +19,15 @@ class DescriptionRequest extends Model
     protected $table = 'project_portfolio_description_requests';
 
     protected $guarded = [];
+
+    /** Requests counted on the node in the rolling 24 hours before $now (the daily limit's count). */
+    public static function countedInLastDay(string $nodeId, CarbonInterface $now): int
+    {
+        return static::query()
+            ->where('node_id', $nodeId)
+            ->where('counted_at', '>', $now->copy()->subDay())
+            ->count();
+    }
 
     protected function casts(): array
     {

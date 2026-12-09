@@ -8,6 +8,7 @@ use ClarionApp\ProjectPortfolio\Analysis\AnalysisSettings;
 use ClarionApp\ProjectPortfolio\Analysis\ModelCatalog;
 use ClarionApp\ProjectPortfolio\Analysis\ModelGateway;
 use ClarionApp\ProjectPortfolio\Assistant\AssistantOffering;
+use ClarionApp\ProjectPortfolio\Console\DescribeProjectsCommand;
 use ClarionApp\ProjectPortfolio\Console\ScanProjectsCommand;
 use ClarionApp\ProjectPortfolio\Scan\MonotonicRunClock;
 use ClarionApp\ProjectPortfolio\Scan\RunClock;
@@ -42,7 +43,7 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
     {
         parent::boot();
 
-        $this->commands([ScanProjectsCommand::class]);
+        $this->commands([ScanProjectsCommand::class, DescribeProjectsCommand::class]);
 
         $this->guardConfig();
 
@@ -64,8 +65,10 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
      * `project-portfolio:scan` event every minute, `withoutOverlapping`
      * with the configured mutex window (never the 24-hour default),
      * in the background (a 45-second run must not delay the node's other
-     * scheduled tasks). Registered through afterResolving so the callback
-     * only runs once the scheduler is resolved: no query at boot.
+     * scheduled tasks). Next to it, one `project-portfolio:describe` event
+     * every minute with its own mutex window. Registered through
+     * afterResolving so the callback only runs once the scheduler is
+     * resolved: no query at boot.
      */
     private function scheduleSweep(Schedule $schedule): void
     {
@@ -73,6 +76,13 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
             ->everyMinute()
             ->withoutOverlapping((int) config('project-portfolio.scan_mutex_minutes', 2))
             ->runInBackground();
+
+        // The describe sweep: it only decides and queues, in one short
+        // transaction, so it needs no background process. Its own mutex,
+        // so it never waits on the scan nor the scan on it.
+        $schedule->command(DescribeProjectsCommand::class)
+            ->everyMinute()
+            ->withoutOverlapping((int) config('project-portfolio.describe_mutex_minutes', 2));
     }
 
     /**

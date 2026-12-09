@@ -8,8 +8,11 @@ use ClarionApp\ProjectPortfolio\Describe\MaterialOutcome;
 use ClarionApp\ProjectPortfolio\Describe\MaterialReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
+use Tests\Feature\Describe\Concerns\DescribeJourney;
 use Tests\Feature\Scan\Concerns\ScanChecks;
+use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
 
@@ -21,10 +24,17 @@ use Tests\TestCase;
  * ignored and linked files and FIFOs are never read. A gate failure or a
  * vanished directory is refused with its fixed sentence; an empty listing
  * is nothing to describe. Read-only.
+ *
+ * The journey half drives the describe run against a stand-in: a project
+ * with only a listing is described from it; an empty directory is never
+ * requested and not pending; a listing emptied, or a directory removed,
+ * between the scan and the job makes no request, is not counted, and is
+ * not picked again in that run.
  */
 class MaterialTest extends TestCase
 {
     use ScanChecks;
+    use DescribeJourney;
 
     private ProjectFixtures $fixtures;
 
@@ -37,6 +47,7 @@ class MaterialTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->stopStandIns();
         Carbon::setTestNow();
         $this->fixtures->cleanup();
         parent::tearDown();
@@ -417,6 +428,142 @@ class MaterialTest extends TestCase
 
         $this->assertSame($location, $this->locationRow($id));
         $this->assertSame($record, $this->projectRow($id));
+    }
+
+
+    // ---- the journey half: what the describe run does with the material ----
+
+    #[Test]
+    public function a_project_with_only_a_listing_is_described_from_the_listing_alone(): void
+    {
+        $dir = $this->fixtures->plainDir('bare-listing');
+        file_put_contents($dir.'/main.c', 'int main(){}');
+        mkdir($dir.'/lib');
+        file_put_contents($dir.'/lib/util.c', 'int util(){}');
+        $id = $this->addAndCheck($dir);
+        [$s] = $this->chosenStandIn();
+
+        $this->assertSame('queued', $this->describeAndWork());
+
+        $requests = $s->requests();
+        $this->assertCount(1, $requests, 'one request from the listing alone');
+        $text = self::requestText($requests[0]);
+        $this->assertStringContainsString("main.c", $text);
+        $this->assertStringContainsString("lib/", $text);
+        $this->assertStringNotContainsString('<<<BEGIN README', $text, 'no README section');
+        $this->assertStringNotContainsString('RECENT COMMIT SUBJECTS', $text, 'no subjects section');
+        $this->assertSame(ModelStandIn::DEFAULT_TEXT, $this->shownProject($id)['description']['text'] ?? null);
+    }
+
+    #[Test]
+    public function an_empty_directory_is_never_requested_and_not_pending(): void
+    {
+        $id = $this->addAndCheck($this->fixtures->plainDir('empty'));
+        $this->assertNull($this->locationRow($id)['material_fingerprint'], 'premise: nothing to describe');
+        [$s] = $this->chosenStandIn();
+
+        $this->assertSame('nothing', $this->describeAndWork());
+
+        $this->assertSame([], $s->requests());
+        $shown = $this->shownProject($id);
+        $this->assertNull($shown['description']);
+        $this->assertFalse($shown['summary_pending'], 'nothing to describe is not pending');
+        $this->assertNull($shown['summary_pending_reason']);
+    }
+
+    #[Test]
+    public function a_listing_emptied_between_the_scan_and_the_job_makes_no_request_and_is_not_picked_again(): void
+    {
+        [$emptied, $other] = $this->twoCheckedProjects();
+        unlink($this->dirOf($emptied).'/a.txt');
+        [$s] = $this->chosenStandIn();
+
+        $this->assertSame('queued', $this->describeAndWork());
+        $this->assertNoFailedJobs();
+
+        $requests = $s->requests();
+        $this->assertCount(1, $requests, 'one request, for the other project only');
+        $this->assertStringContainsString('OTHER-README', self::requestText($requests[0]));
+
+        $location = $this->locationRow($emptied);
+        $this->assertNull($location['material_fingerprint'], 'the fingerprint is cleared until the next scan');
+        $this->assertNull($location['describe_failed_at'], 'not a failure');
+        $this->assertNull($location['describe_reason']);
+        $this->assertNull($location['describe_attempt_id'], 'the attempt is released');
+        $this->assertSame([$other], DB::table('project_portfolio_description_requests')->pluck('project_id')->all(), 'only the sent request is counted');
+        $lane = $this->lane();
+        $this->assertSame(1, (int) $lane['run_sent'], 'the run counted one request');
+        $this->assertSame('nothing', $lane['run_end_reason'], 'the run ended with nothing left, not by picking the emptied project again');
+
+        $shown = $this->shownProject($emptied);
+        $this->assertFalse($shown['summary_pending'], 'not pending');
+        $this->assertNull($shown['description']);
+        $this->assertNotNull($this->shownProject($other)['description'], 'the other project is described');
+
+        // The next scan decides again.
+        file_put_contents($this->dirOf($emptied).'/a.txt', 'back');
+        $this->scanAt(null, $emptied);
+        $this->assertNotNull($this->locationRow($emptied)['material_fingerprint']);
+        $this->assertTrue($this->shownProject($emptied)['summary_pending'], 'pending again once the scan sees material');
+    }
+
+    #[Test]
+    public function a_directory_removed_between_the_scan_and_the_job_makes_no_request_and_is_not_picked_again(): void
+    {
+        [$removed, $other] = $this->twoCheckedProjects();
+        rename($this->dirOf($removed), $this->dirOf($removed).'-away');
+        [$s] = $this->chosenStandIn();
+
+        $this->assertSame('queued', $this->describeAndWork());
+        $this->assertNoFailedJobs();
+
+        $this->assertCount(1, $s->requests(), 'one request, for the other project only');
+        $location = $this->locationRow($removed);
+        $this->assertSame('The project directory could not be found.', $location['describe_reason']);
+        $this->assertNotNull($location['describe_failed_at']);
+        $this->assertNull($location['describe_attempt_id'], 'the attempt is released');
+        $this->assertSame([$other], DB::table('project_portfolio_description_requests')->pluck('project_id')->all(), 'the refused attempt is not counted');
+        $lane = $this->lane();
+        $this->assertSame(1, (int) $lane['run_sent']);
+        $this->assertSame('nothing', $lane['run_end_reason'], 'the removed project was not picked again in the run');
+
+        $shown = $this->shownProject($removed);
+        $this->assertTrue($shown['summary_pending']);
+        $this->assertSame(['code' => 'last_failed', 'message' => 'The project directory could not be found.'], $shown['summary_pending_reason']);
+
+        // The next scan marks it missing, which is not pending.
+        $this->scanAt(null, $removed);
+        $this->assertTrue((bool) $this->projectRow($removed)['missing'], 'premise: the scan marked it missing');
+        $this->assertFalse($this->shownProject($removed)['summary_pending']);
+    }
+
+    /**
+     * Two checked plain projects: the first (a.txt only) added a second
+     * before the second (a README), so the run picks the first first.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function twoCheckedProjects(): array
+    {
+        $start = Carbon::now('UTC')->startOfSecond();
+        Carbon::setTestNow($start);
+        $first = $this->fixtures->plainDir('first');
+        file_put_contents($first.'/a.txt', 'a');
+        $firstId = $this->addAndCheck($first);
+
+        Carbon::setTestNow($start->copy()->addSecond());
+        $second = $this->fixtures->plainDir('second');
+        file_put_contents($second.'/README.md', 'OTHER-README');
+        $secondId = $this->addAndCheck($second);
+
+        Carbon::setTestNow($start->copy()->addSeconds(2));
+
+        return [$firstId, $secondId];
+    }
+
+    private function dirOf(string $projectId): string
+    {
+        return (string) $this->locationRow($projectId)['path'];
     }
 
     // ------------------------------------------------------------------

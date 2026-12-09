@@ -8,14 +8,60 @@ use ClarionApp\LlmClient\Models\Server;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Feature\Describe\Concerns\DescribeJourney;
+use Tests\Feature\Scan\Concerns\ScanChecks;
+use Tests\Support\ModelStandIn\ModelStandIn;
+use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
 
 /**
  * The analysis model settings and test routes need a signed-in user: with
- * none, each answers 401 and changes nothing.
+ * none, each answers 401 and changes nothing. A description is shown only
+ * to its project's owner: another user's described project is 404 on show,
+ * absent from the list, and its text is in no response.
  */
 class DescriptionOwnershipTest extends TestCase
 {
+    use ScanChecks;
+    use DescribeJourney;
+
+    private const DESCRIPTION = 'The owner-only description of the finch tool.';
+
+    protected function tearDown(): void
+    {
+        $this->stopStandIns();
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function another_users_description_is_in_no_response(): void
+    {
+        $fixtures = new ProjectFixtures();
+        try {
+            $this->allowRoots($fixtures->root());
+            $dir = $fixtures->plainDir('finch');
+            file_put_contents($dir.'/README.md', "The finch tool.\n");
+            $owner = $this->makeUser();
+            $other = $this->makeUser();
+            $id = $this->addAndCheck($dir, $owner);
+            $this->chosenStandIn([ModelStandIn::ok(self::DESCRIPTION)]);
+            $this->assertSame('queued', $this->describeAndWork());
+            $this->assertSame(self::DESCRIPTION, $this->shownProject($id, $owner)['description']['text'] ?? null, 'premise: the owner sees the description');
+
+            $show = $this->actingAs($other)->getJson($this->api('/projects/'.$id));
+            $show->assertStatus(404);
+            $list = $this->actingAs($other)->getJson($this->api('/projects'));
+            $list->assertStatus(200);
+            $this->assertSame([], array_column($list->json('data'), 'id'), 'absent from the other user\'s list');
+
+            foreach ([$show, $list] as $response) {
+                $this->assertStringNotContainsString(self::DESCRIPTION, (string) $response->getContent());
+            }
+        } finally {
+            $fixtures->cleanup();
+        }
+    }
+
     /** @return array<string, array{0: string}> */
     public static function settingsRoutes(): array
     {

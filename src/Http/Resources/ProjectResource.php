@@ -2,6 +2,8 @@
 
 namespace ClarionApp\ProjectPortfolio\Http\Resources;
 
+use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
+use ClarionApp\ProjectPortfolio\Describe\DescriptionState;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\ActivityState;
@@ -31,6 +33,11 @@ class ProjectResource extends JsonResource
             : null;
 
         [$heldHere, $nodeId, $needsReAdd] = self::holding($project, $row, $thisNode);
+        $summary = DescriptionState::of(
+            $project,
+            ($heldHere && $row !== null) ? $row : null,
+            DescriptionContext::for($request),
+        );
 
         return [
             'id'               => $project->id,
@@ -54,6 +61,9 @@ class ProjectResource extends JsonResource
             'held_here'        => $heldHere,
             'needs_re_add'     => $needsReAdd,
             'location'         => ($heldHere && $row !== null) ? self::location($row) : null,
+            'description'      => self::description($project),
+            'summary_pending'  => $summary['pending'],
+            'summary_pending_reason' => $summary['reason'],
         ];
     }
 
@@ -81,6 +91,25 @@ class ProjectResource extends JsonResource
         $heldHere = $thisNode !== null && $project->node_id === $thisNode;
 
         return [$heldHere, (string) $project->node_id, $heldHere];
+    }
+
+    /**
+     * The shared description: plain text, when it was produced and the
+     * model that wrote it; null when the record has none.
+     *
+     * @return array{text: string, produced_at: string|null, model: string|null}|null
+     */
+    private static function description(Project $project): ?array
+    {
+        if ($project->description === null) {
+            return null;
+        }
+
+        return [
+            'text'        => (string) $project->description,
+            'produced_at' => self::time($project->description_at),
+            'model'       => $project->description_model,
+        ];
     }
 
     /** @return array<string, mixed>|null */
