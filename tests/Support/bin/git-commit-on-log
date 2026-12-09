@@ -1,0 +1,30 @@
+#!/bin/sh
+# At the first `log` call in a repository, add one empty commit to its
+# current branch with the real git (hooks off, fixed identity and date),
+# then run the real git for the original call. Every later call, and every
+# call that is not `log`, runs the real git at once. The control file
+# (derived from $PWD, because the runner replaces the environment) holds
+# the commit's subject; a `.done` file next to it marks the commit made.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+CONTROL="/tmp/pp-git-commit-on-log-${H}.ctl"
+if [ -f "$CONTROL" ] && [ ! -e "${CONTROL}.done" ]; then
+  SUB=""
+  SKIP=0
+  for ARG in "$@"; do
+    if [ "$SKIP" = 1 ]; then SKIP=0; continue; fi
+    case "$ARG" in
+      -c) SKIP=1 ;;
+      -*) ;;
+      *) SUB="$ARG"; break ;;
+    esac
+  done
+  if [ "$SUB" = "log" ]; then
+    : > "${CONTROL}.done"
+    GIT_AUTHOR_NAME='Fixture Author' GIT_AUTHOR_EMAIL='fixture@example.test' \
+    GIT_COMMITTER_NAME='Fixture Author' GIT_COMMITTER_EMAIL='fixture@example.test' \
+    GIT_AUTHOR_DATE='2026-06-01T00:00:00Z' GIT_COMMITTER_DATE='2026-06-01T00:00:00Z' \
+      $(command -v git) -C "$PWD" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false \
+        commit -q --allow-empty -m "$(sed -n 1p "$CONTROL")" >/dev/null 2>&1
+  fi
+fi
+exec $(command -v git) "$@"

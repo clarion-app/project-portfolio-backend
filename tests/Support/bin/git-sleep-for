@@ -1,0 +1,29 @@
+#!/bin/sh
+# Wait before chosen git subcommands only, then run the real git.
+# The control file (derived from $PWD, because the runner replaces the
+# environment) holds the seconds on its first line and the subcommands on
+# its second, e.g. "2" and "rev-list diff". The subcommand is the first
+# argument after the runner's options (`-c name=value` pairs and `--...`).
+# Without a control file every call runs at once.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+CONTROL="/tmp/pp-git-sleep-for-${H}.ctl"
+if [ -f "$CONTROL" ]; then
+  SUB=""
+  SKIP=0
+  for ARG in "$@"; do
+    if [ "$SKIP" = 1 ]; then SKIP=0; continue; fi
+    case "$ARG" in
+      -c) SKIP=1 ;;
+      -*) ;;
+      *) SUB="$ARG"; break ;;
+    esac
+  done
+  SECONDS_TO_WAIT=$(sed -n 1p "$CONTROL")
+  for NAME in $(sed -n 2p "$CONTROL"); do
+    if [ "$NAME" = "$SUB" ]; then
+      sleep "$SECONDS_TO_WAIT"
+      break
+    fi
+  done
+fi
+exec $(command -v git) "$@"
