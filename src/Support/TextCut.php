@@ -3,7 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Support;
 
 /**
- * DM (A2): cut() always removes control characters (C0, DEL, C1) and cuts
+ * cut() always removes control characters (C0, DEL, C1) and cuts
  * multibyte-safely; line() additionally collapses every run of whitespace
  * to one space and trims. null stays null in both modes.
  *

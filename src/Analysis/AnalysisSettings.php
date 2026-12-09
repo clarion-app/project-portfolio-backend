@@ -19,7 +19,7 @@ class AnalysisSettings
     public function __construct(private readonly ModelCatalog $catalog) {}
 
     /**
-     * The first rule the choice breaks, in the contract's order, or null
+     * The first rule the choice breaks, in the fixed refusal order, or null
      * when it may be saved or tested. The values are the request's raw
      * input, so anything that is not a string is `invalid`.
      */

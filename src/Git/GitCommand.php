@@ -3,8 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Git;
 
 /**
- * One allowlisted git call (contracts/scan.md "Allowed calls"). Named
- * constructors for exactly the allowlist; no generic constructor. `raw()` is
+ * One allowlisted git call. Named constructors for exactly the allowlist; no generic constructor. `raw()` is
  * the allowlist probe seam the safety tests use to try a subcommand that is
  * not on the allowlist — the runner must refuse it before a process starts.
  *

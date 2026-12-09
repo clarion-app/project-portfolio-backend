@@ -1,7 +1,7 @@
 <?php
 
 return [
-    // Colon-separated list of directories the node may scan (U3). Resolved
+    // Colon-separated list of directories the node may scan. Resolved
     // with realpath by AllowedRoots; empty means nothing is allowed.
     'allowed_roots' => env('PROJECT_PORTFOLIO_ALLOWED_ROOTS', ''),
 

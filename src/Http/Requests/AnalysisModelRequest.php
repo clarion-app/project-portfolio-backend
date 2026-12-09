@@ -7,8 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 /**
  * The body of a save or a Test of the analysis model choice:
  * `{ "server_id", "model" }`. It has no validation rules of its own: the
- * refusals are decided by `AnalysisSettings::refusal()` in the contract's
- * order (the assistant being unavailable comes before an invalid body), and
+ * refusals are decided by `AnalysisSettings::refusal()` in the fixed
+ * refusal order (the assistant being unavailable comes before an invalid body), and
  * each answers exactly `{ "reason", "message" }`.
  */
 class AnalysisModelRequest extends FormRequest

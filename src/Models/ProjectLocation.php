@@ -6,7 +6,7 @@ use ClarionApp\ProjectPortfolio\Support\TextCut;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * DM: the per-node project location and checking state. Not bridged, never
+ * The per-node project location and checking state. Not bridged, never
  * published, never in a resource except on the holding node.
  *
  * Primary key (node_id, project_id): Eloquent has no composite keys, so the

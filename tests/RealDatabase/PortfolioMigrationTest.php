@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * The package's two tables on the production engine (Q-R1).
+ * The package's two tables on the production engine.
  *
  * The harness has already run the package's own migrations, so the tests
  * read the migrated schema back from INFORMATION_SCHEMA and compare it

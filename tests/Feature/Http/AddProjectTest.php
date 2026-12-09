@@ -17,7 +17,7 @@ use Tests\TestCase;
  */
 class AddProjectTest extends TestCase
 {
-    /** The top-level keys of the ProjectResource, exactly as contracts/api.md. */
+    /** The top-level keys of the ProjectResource, exactly as the API answers them. */
     private const RESOURCE_KEYS = [
         'id', 'name', 'directory_name', 'kind', 'languages', 'manifest',
         'activity_state', 'at_risk', 'paused', 'missing', 'first_seen_at',

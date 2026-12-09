@@ -24,7 +24,7 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
 
         $this->mergeConfigFrom(__DIR__.'/../config/project-portfolio.php', 'project-portfolio');
 
-        // R8: the run's clock. One instance per resolution, so each run of
+        // The run's clock. One instance per resolution, so each run of
         // the sweep starts its elapsed time at zero. A test may bind a
         // stepping clock over this.
         $this->app->bind(RunClock::class, static fn (): MonotonicRunClock => new MonotonicRunClock());
@@ -61,7 +61,7 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
     }
 
     /**
-     * The scheduled portfolio sweep (R8, SCAN "Schedule"): one
+     * The scheduled portfolio sweep: one
      * `project-portfolio:scan` event every minute, `withoutOverlapping`
      * with the configured mutex window (never the 24-hour default),
      * in the background (a 45-second run must not delay the node's other
@@ -86,7 +86,7 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
     }
 
     /**
-     * R8: guard pure configuration, throwing a RuntimeException that names
+     * Guard pure configuration, throwing a RuntimeException that names
      * the offending key. Reads config only — no query.
      */
     private function guardConfig(): void
@@ -153,7 +153,7 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
     }
 
     /**
-     * R8: append the two package patterns to the llm-client api denylist,
+     * Append the two package patterns to the llm-client api denylist,
      * keeping the existing entries; register the offering transformer when
      * Scramble is present.
      */

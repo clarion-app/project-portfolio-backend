@@ -16,8 +16,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
  * (the writer does).
  *
  * A location with no stored `fingerprint` (a new project, or the first
- * check after a move here) is checked with the first-check rules
- * (research R6): the kind is decided afresh, `last_change_at` and
+ * check after a move here) is checked with the first-check rules: the kind is decided afresh, `last_change_at` and
  * `git_uncommitted_since` are computed as for a new project, and
  * `first_seen_at` is kept.
  */
@@ -75,7 +74,7 @@ final class ProjectChecker
         return $outcome;
     }
 
-    /** The git check (steps 6, first-check and later rules per R6). */
+    /** The git check, with the first-check and later rules. */
     private static function gitOutcome(
         string $path,
         GitRunner $runner,
@@ -143,7 +142,7 @@ final class ProjectChecker
         );
     }
 
-    /** The plain check (steps 6, first-check and later rules per R6). */
+    /** The plain check, with the first-check and later rules. */
     private static function plainOutcome(
         string $path,
         GitRunner $runner,
@@ -195,7 +194,7 @@ final class ProjectChecker
     }
 
     /**
-     * R6, the git `last_change_at` and `git_uncommitted_since`:
+     * The git `last_change_at` and `git_uncommitted_since`:
      *
      * - first check (no stored fingerprint): `last_change_at` = max(last
      *   commit time, U), or `first_seen_at` for an empty repository with
@@ -257,7 +256,7 @@ final class ProjectChecker
     }
 
     /**
-     * R6, the plain `last_change_at`: first check = the newest mtime of
+     * The plain `last_change_at`: first check = the newest mtime of
      * the listed regular files, or `first_seen_at` when none; later
      * check = the newest mtime when it is greater than the previous
      * `last_change_at`, otherwise now (the change is not explained by a

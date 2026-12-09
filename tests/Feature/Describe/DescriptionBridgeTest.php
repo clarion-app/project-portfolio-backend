@@ -5,7 +5,9 @@ namespace Tests\Feature\Describe;
 use Carbon\Carbon;
 use ClarionApp\Backend\Models\User;
 use ClarionApp\MultiChain\Facades\MultiChain;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\Feature\Describe\Concerns\DescribeJourney;
@@ -125,6 +127,35 @@ class DescriptionBridgeTest extends TestCase
         $this->assertSame('save_failed', $lane['run_end_reason']);
         $this->assertNoFailedJobs();
         $this->assertSame(0, DB::table('jobs')->count());
+    }
+
+    #[Test]
+    public function a_save_that_throws_is_logged_by_its_class_name_only(): void
+    {
+        $logged = [];
+        Event::listen(MessageLogged::class, static function (MessageLogged $event) use (&$logged): void {
+            $logged[] = ['level' => $event->level, 'message' => $event->message, 'context' => $event->context];
+        });
+
+        $this->checkedProject();
+        [$s] = $this->chosenStandIn([ModelStandIn::ok('Never stored.')]);
+        $this->enableRecordingBridge();
+        $failing = $this->failingBridge();
+
+        $this->assertSame('queued', $this->describeAndWork());
+        $this->assertCount(1, $s->requests(), 'premise: the answer arrived');
+        $this->assertGreaterThan(0, $failing->attempts, 'premise: the save tried to publish');
+        $this->assertSame('save_failed', $this->lane()['run_end_reason'], 'premise: the save failed');
+
+        $ours = array_values(array_filter(
+            $logged,
+            static fn (array $entry): bool => str_starts_with($entry['message'], 'project-portfolio:'),
+        ));
+        $this->assertCount(1, $ours, 'the failed save leaves one log line');
+        $this->assertSame('warning', $ours[0]['level']);
+        $this->assertSame(['exception'], array_keys($ours[0]['context']), 'only the exception class is logged');
+        $this->assertTrue(class_exists($ours[0]['context']['exception']), 'the context names an exception class');
+        $this->assertStringNotContainsString('Never stored.', json_encode($ours[0]), 'nothing of the answer is logged');
     }
 
     #[Test]

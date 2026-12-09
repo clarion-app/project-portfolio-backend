@@ -21,9 +21,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * contracts/api.md: list, add, show, rename, check now, pause, resume and
+ * The project endpoints: list, add, show, rename, check now, pause, resume and
  * remove. Every lookup is owner-scoped (another user's project, a trashed
- * one and an unknown id answer 404 identically, FR-008, SC-007).
+ * one and an unknown id answer 404 identically).
  */
 class ProjectController
 {
@@ -143,7 +143,7 @@ class ProjectController
     /**
      * DELETE /projects/{id} — remove (204): this node's location row
      * deleted and the record soft-deleted, in one transaction. Allowed on
-     * any node (R10).
+     * any node.
      */
     public function destroy(Request $request, string $id): JsonResponse
     {
@@ -155,7 +155,7 @@ class ProjectController
 
     /**
      * POST /projects/{id}/move — move the project to this node, or point it
-     * at another directory on this node (research R16). The add order: the
+     * at another directory on this node. The add order: the
      * request rule (invalid), the node id, the owner-scoped lookup (404),
      * the add path checks, then the move's own refusals (already_held_here,
      * already_added). 202 with the resource, the check queued.

@@ -33,6 +33,12 @@ final class RequestBound
     /**
      * The slowest of the openai, anthropic and llama.cpp time limits, read
      * under the same keys llm-client's own tool lease reads them.
+     *
+     * llm-client sends llama.cpp requests with a fixed 240 s limit (its
+     * one-shot path sets no per-request limit, and its `llama.cpp` config
+     * entry is not read for one), and `llama_cpp.timeout` is read by
+     * nothing but that tool lease and this bound. Today it adds nothing beyond the 240 s floor; a host
+     * that sets it only makes the bound longer, never shorter.
      */
     private static function providerTimeout(): int
     {

@@ -12,6 +12,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -42,9 +43,11 @@ use Throwable;
  *
  * The attempt is cleared in every case, and whether the run continues is
  * decided in the same transaction (`AnalysisDispatcher::continueRun()`).
- * A save of the record that throws (its publish failed) rolls all of that
- * back; a second transaction then marks the location "could not be
- * saved" and ends the run. Nothing is broadcast.
+ * Anything in that transaction that throws (for example the record's
+ * publish) rolls all of it back and is logged by its class name only; a
+ * second transaction then marks the location "could not be saved" and
+ * ends the run. A throw in that second transaction is logged the same way
+ * and the attempt is left to lapse. Nothing is broadcast.
  */
 final class DescriptionWriter
 {
@@ -56,11 +59,18 @@ final class DescriptionWriter
                 $claim->nodeId,
                 static fn (DescribeLane $lane): bool => self::write($lane, $claim, $outcome, $now),
             );
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            self::log($e);
             self::saveFailed($claim, $now);
 
             return false;
         }
+    }
+
+    /** A record that threw is logged by its class name only. */
+    private static function log(Throwable $e): void
+    {
+        Log::warning('project-portfolio: a description could not be recorded', ['exception' => $e::class]);
     }
 
     private static function write(DescribeLane $lane, DescriptionClaim $claim, DescribeOutcome $outcome, CarbonInterface $now): bool
@@ -251,8 +261,9 @@ final class DescriptionWriter
                     $lane->save();
                 }
             });
-        } catch (Throwable) {
+        } catch (Throwable $e) {
             // The attempt lapses with its lease, and the next sweep ends the run.
+            self::log($e);
         }
     }
 }

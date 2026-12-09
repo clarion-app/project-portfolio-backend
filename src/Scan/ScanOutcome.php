@@ -3,7 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Scan;
 
 /**
- * The result of one check (DM: `ScanOutcome`). Carries what the writer
+ * The result of one check. Carries what the writer
  * stores: the kind, the missing flag, the error (code and fixed
  * sentence), the fingerprints (per node), the git facts, the plain
  * facts, the manifest, the languages, the computed `last_change_at`, and

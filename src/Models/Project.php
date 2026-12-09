@@ -7,7 +7,7 @@ use ClarionApp\ProjectPortfolio\Support\TextCut;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * DM: the bridged project record (UUID key, timestamps, soft deletes).
+ * The bridged project record (UUID key, timestamps, soft deletes).
  * Readable on the owner's other nodes. Contains no path.
  *
  * Every string column written from disk or from a user is cut (TextCut,

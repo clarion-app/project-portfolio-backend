@@ -11,7 +11,7 @@ use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
- * The only place a git process is started (R4). Every call is one of the
+ * The only place a git process is started. Every call is one of the
  * allowlisted `GitCommand` shapes (anything else throws before a process
  * starts), runs the real git from `project-portfolio.git_binary` with the
  * hardened common prefix, the replaced environment and a per-command timeout
@@ -77,7 +77,7 @@ final class GitRunner
     }
 
     /**
-     * SCAN step 5: the detection `rev-parse` (no `--git-dir`), verify the
+     * The detection `rev-parse` (no `--git-dir`), verify the
      * top level is $path and the git and common directories lie inside an
      * allowed root, then `count-objects -v` and verify every `alternate:`
      * line lies inside an allowed root. Returns the verified repository.
@@ -272,7 +272,7 @@ final class GitRunner
         // A binary given as a path must exist; a bare name resolves over the
         // absolute PATH entries only (git runs with the project as its
         // working directory, so "." or a relative entry could run a file in
-        // the project, FR-022).
+        // the project).
         $binary = self::resolveBinary($this->gitBinary, (string) getenv('PATH'));
         if ($binary === null) {
             throw GitFailure::missing();
@@ -334,8 +334,8 @@ final class GitRunner
     }
 
     /**
-     * The per-command timeout, bounded by the per-project deadline (R8:
-     * `check_seconds` bounds every git process). When the deadline has
+     * The per-command timeout, bounded by the per-project deadline
+     * (`check_seconds` bounds every git process). When the deadline has
      * already passed, the check is over: `CheckTimeout` (not
      * `git_timeout`, which is a single command outliving
      * `git_timeout_seconds` while the deadline still holds).
@@ -372,7 +372,7 @@ final class GitRunner
             // The command was stopped. When the per-project deadline passed
             // while it ran, the check is over: `CheckTimeout`. When only
             // the per-command timeout lapsed (the deadline still holds), it
-            // is `git_timeout` (R8).
+            // is `git_timeout`.
             if ($this->deadline !== null && microtime(true) >= $this->deadline) {
                 throw new CheckTimeout();
             }
@@ -428,7 +428,7 @@ final class GitRunner
     }
 
     /**
-     * The per-name filter overrides (R4): for every driver name found, the
+     * The per-name filter overrides: for every driver name found, the
      * later calls add `-c filter.<name>.clean= -c filter.<name>.smudge=
      * -c filter.<name>.process= -c filter.<name>.required=false` (git treats
      * an empty command as "no filter"). A name outside the allowed set fails

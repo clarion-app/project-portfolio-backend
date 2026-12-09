@@ -16,9 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * contracts/api.md: the Project object. Building it writes nothing:
- * Holding::verdict() is pure (the row's epoch is raised only by the sweep,
- * R17), so every GET is read-only. `location_key` and `holder_epoch` are
+ * The Project object. Building it writes nothing: Holding::verdict() is
+ * pure (the row's epoch is raised only by the sweep), so every GET is read-only. `location_key` and `holder_epoch` are
  * never in the resource.
  */
 class ProjectResource extends JsonResource
@@ -68,7 +67,7 @@ class ProjectResource extends JsonResource
     }
 
     /**
-     * R10: held_here, node_id and needs_re_add. With a location row on this
+     * held_here, node_id and needs_re_add. With a location row on this
      * node, held_here is true when the verdict is Holds or HoldsStale and
      * node_id is then this node (the effective holder, even while a stale
      * replicated row still names the old one); otherwise node_id is the

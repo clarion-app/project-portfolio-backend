@@ -11,17 +11,17 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * SCAN step 7: the writer fence. One transaction: lock the location row,
+ * The writer fence. One transaction: lock the location row,
  * then the project row; discard when the location is gone, the claim
  * token is not ours, the project is absent or trashed, or
  * `Holding::verdict()` is `Superseded` (moved away during the check).
  * On `HoldsStale` the holder triple is restored from the location in the
- * same save (a holder reassert is never coalesced, research R3). The
+ * same save (a holder reassert is never coalesced). The
  * record is saved only when it is dirty (a check with no change
  * publishes nothing); the location bookkeeping and the cleared claim are
  * always saved.
  *
- * Coalescible differences (research R3) are held while
+ * Coalescible differences are held while
  * `coalesced_publish_at` is newer than now − 60 minutes: the bridged row
  * is not touched and the per-node fingerprints are left at their old
  * values, so the next check still sees the change and saves it once the
@@ -83,7 +83,7 @@ final class ScanResultWriter
                 if (! $record->missing) {
                     $record->missing = true;
                     if ($verdict === HoldingVerdict::HoldsStale) {
-                        // R17: a save publishes the whole row, so restore
+                        // A save publishes the whole row, so restore
                         // this node's claim in the same save rather than
                         // republish the stale one.
                         self::reassert($record, $row);
@@ -100,7 +100,7 @@ final class ScanResultWriter
             $reassert = false;
             if ($verdict === HoldingVerdict::HoldsStale) {
                 // The record moved on: reassert from this node's row
-                // (a holder reassert is never coalesced, research R3).
+                // (a holder reassert is never coalesced).
                 $reassert = true;
                 self::reassert($record, $row);
             }
@@ -108,7 +108,7 @@ final class ScanResultWriter
             $coalescible = self::isCoalescible($record, $row, $outcome);
 
             if ($coalescible && ! $reassert && self::withinCoalescingWindow($row, $now)) {
-                // R3: held. The bridged row is not touched and the
+                // Held. The bridged row is not touched and the
                 // per-node fingerprints are left at their old values, so
                 // the next check still sees the change and saves it once
                 // the hour has passed (a change reverted within the hour
@@ -131,7 +131,7 @@ final class ScanResultWriter
             $record->save(); // publishes only when dirty
 
             if ($coalescible) {
-                // R3: the saved coalescible difference opens the window.
+                // The saved coalescible difference opens the window.
                 $row->coalesced_publish_at = $now;
             }
 
@@ -194,7 +194,7 @@ final class ScanResultWriter
     }
 
     /**
-     * R3: a difference between the computed and stored bridged values is
+     * A difference between the computed and stored bridged values is
      * coalescible when the check is not a first check and either the
      * project is plain (any listing change) or it is git with HEAD and
      * branch unchanged (with HEAD and branch fixed, every other bridged
@@ -238,7 +238,7 @@ final class ScanResultWriter
     }
 
     /**
-     * R3: a coalescible difference is held while `coalesced_publish_at`
+     * A coalescible difference is held while `coalesced_publish_at`
      * is newer than now − 60 minutes (saved at most once per hour).
      */
     private static function withinCoalescingWindow(ProjectLocation $row, Carbon $now): bool
@@ -264,7 +264,7 @@ final class ScanResultWriter
         return $ts === null ? null : Carbon::createFromTimestamp($ts, 'UTC');
     }
 
-    /** R17: restore the holder triple from this node's location row. */
+    /** Restore the holder triple from this node's location row. */
     private static function reassert(Project $record, ProjectLocation $row): void
     {
         $record->node_id = $row->node_id;

@@ -10,7 +10,7 @@ use Tests\Concerns\GeneratesApiDescription;
 use Tests\TestCase;
 
 /**
- * Q-X1 (first part): with Scramble present, the package registers the
+ * With Scramble present, the package registers the
  * offering transformer, and it hides every operation under the package
  * prefix — a route the test registers appears in the generated document
  * without a summary, so ApiManager (which keeps only operations with a
@@ -50,7 +50,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     /**
-     * Q-X1: every real route of the package (index, store, show, update, and
+     * Every real route of the package (index, store, show, update, and
      * later ones as they land) is in the generated document without a summary,
      * so ApiManager offers nothing.
      */
@@ -75,7 +75,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     /**
-     * Q-X1: both denylist patterns are present and cover each route's path —
+     * Both denylist patterns are present and cover each route's path —
      * the api-prefixed pattern matches the full route path, the bare pattern
      * the route path in its bare form.
      */
@@ -99,7 +99,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     /**
-     * Q-X1 (T090): the move operation is named explicitly
+     * The move operation is named explicitly
      * (`projectPortfolio.projects.move`), has no summary, and its path matches
      * both denylist patterns.
      */
@@ -144,7 +144,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     /**
-     * Q-X1: each of the five analysis model operations is named explicitly,
+     * Each of the five analysis model operations is named explicitly,
      * is in the document without a summary, and its path matches both
      * denylist patterns, so a later narrowing of the offering cannot expose
      * them unnoticed.
