@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Describe;
 
+use ClarionApp\ProjectPortfolio\Models\ChangeNote;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Notes\NoteState;
@@ -33,16 +34,17 @@ final class SummaryState
 
     /**
      * @param ProjectLocation|null $heldRow this node's location row when it holds the project, else null
+     * @param ChangeNote|null $latestNote the project's newest live note (the one the resource shows), else null
      * @return array{pending: bool, reason: array<string, string>|null}
      */
-    public static function of(Project $project, ?ProjectLocation $heldRow, DescriptionContext $context): array
+    public static function of(Project $project, ?ProjectLocation $heldRow, DescriptionContext $context, ?ChangeNote $latestNote): array
     {
         $description = DescriptionState::of($project, $heldRow, $context);
         if ($heldRow === null) {
             return $description;
         }
 
-        $note = NoteState::of($project, $heldRow, $context);
+        $note = NoteState::of($project, $heldRow, $context, $latestNote);
         if (! $note['pending']) {
             return $description;
         }

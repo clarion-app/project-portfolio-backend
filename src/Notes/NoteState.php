@@ -4,6 +4,7 @@ namespace ClarionApp\ProjectPortfolio\Notes;
 
 use ClarionApp\ProjectPortfolio\Analysis\AnalysisModelState;
 use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
+use ClarionApp\ProjectPortfolio\Models\ChangeNote;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 
@@ -33,13 +34,14 @@ final class NoteState
 
     /**
      * @param ProjectLocation|null $heldRow this node's location row when it holds the project, else null
+     * @param ChangeNote|null $latestNote the project's newest live note as its owner reads it, else null
      * @return array{pending: bool, reason: array<string, string>|null}
      */
-    public static function of(Project $project, ?ProjectLocation $heldRow, DescriptionContext $context): array
+    public static function of(Project $project, ?ProjectLocation $heldRow, DescriptionContext $context, ?ChangeNote $latestNote): array
     {
         if ($heldRow === null || $heldRow->last_success_at === null || $context->nodeId === null
             || ! NoteNeed::owed($project, $heldRow, $context->nodeId)
-            || ! NoteNeed::hourlyOpen($project, $heldRow, $context->now)) {
+            || ! NoteNeed::hourlyOpenGiven($heldRow, $context->now, $latestNote?->written_at)) {
             return ['pending' => false, 'reason' => null];
         }
 

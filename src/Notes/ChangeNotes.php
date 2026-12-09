@@ -8,6 +8,7 @@ use ClarionApp\ProjectPortfolio\Models\Project;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -20,7 +21,14 @@ use Illuminate\Support\Str;
  * - `page()`: one project's notes, newest first by (`written_at`, `id`),
  *   20 at a time, with an opaque cursor for the next page.
  *
- * Read-only.
+ * Those readers are read-only. The describe sweep's two local clean-ups
+ * live here too, each bounded per call and publishing nothing:
+ *
+ * - `pruneTrashed()`: marks deleted, on this node only, the notes of
+ *   projects that are removed (trashed); the notes of a project this node
+ *   has not received yet are left alone, since a note can arrive first;
+ * - `pruneListings()`: deletes this node's plain starting listings whose
+ *   location row is gone.
  */
 final class ChangeNotes
 {
@@ -29,6 +37,9 @@ final class ChangeNotes
     public const INVALID_CURSOR = 'invalid_cursor';
 
     public const INVALID_CURSOR_MESSAGE = 'That page of change notes could not be found. Reload the project.';
+
+    /** Rows each clean-up touches at most per call. */
+    public const PRUNE_BATCH = 500;
 
     private const ATTRIBUTE = 'project-portfolio.latest-change-notes';
 
@@ -147,6 +158,67 @@ final class ChangeNotes
         }
 
         return ['notes' => $notes, 'next_cursor' => $next];
+    }
+
+    /**
+     * Set `deleted_at` on at most 500 live notes whose project is trashed.
+     * A plain query: no model event fires, so nothing is published (every
+     * node sweeps its own copy). Returns how many were marked.
+     */
+    public static function pruneTrashed(CarbonInterface $now): int
+    {
+        $ids = DB::table(self::TABLE.' as n')
+            ->join('project_portfolio_projects as p', 'p.id', '=', 'n.project_id')
+            ->whereNotNull('p.deleted_at')
+            ->whereNull('n.deleted_at')
+            ->orderBy('n.id')
+            ->limit(self::PRUNE_BATCH)
+            ->pluck('n.id')
+            ->all();
+
+        if ($ids === []) {
+            return 0;
+        }
+
+        return DB::table(self::TABLE)
+            ->whereIn('id', $ids)
+            ->whereNull('deleted_at')
+            ->update(['deleted_at' => $now->copy()->utc()->format('Y-m-d H:i:s')]);
+    }
+
+    /**
+     * Delete at most 500 of $nodeId's starting listings that have no
+     * location row on the node. Returns how many were deleted.
+     */
+    public static function pruneListings(string $nodeId): int
+    {
+        $projectIds = DB::table('project_portfolio_note_listings as n')
+            ->where('n.node_id', $nodeId)
+            ->whereNotExists(static function ($q): void {
+                $q->selectRaw('1')
+                    ->from('project_portfolio_locations as l')
+                    ->whereColumn('l.node_id', 'n.node_id')
+                    ->whereColumn('l.project_id', 'n.project_id');
+            })
+            ->orderBy('n.project_id')
+            ->limit(self::PRUNE_BATCH)
+            ->pluck('n.project_id')
+            ->all();
+
+        if ($projectIds === []) {
+            return 0;
+        }
+
+        return DB::table('project_portfolio_note_listings')
+            ->where('node_id', $nodeId)
+            ->whereIn('project_id', $projectIds)
+            ->whereNotExists(static function ($q): void {
+                $q->selectRaw('1')
+                    ->from('project_portfolio_locations as l')
+                    ->whereColumn('l.node_id', 'project_portfolio_note_listings.node_id')
+                    ->whereColumn('l.project_id', 'project_portfolio_note_listings.project_id');
+            })
+            ->delete();
     }
 
     private static function encodeCursor(CarbonInterface $writtenAt, string $id): string

@@ -61,15 +61,23 @@ final class NoteNeed
     /** The hourly rule: open when no live note and no move-in anchor lies within the last 60 minutes. */
     public static function hourlyOpen(Project $project, ProjectLocation $row, CarbonInterface $now): bool
     {
+        return self::hourlyOpenGiven($row, $now, self::latestWrittenAt((string) $project->id));
+    }
+
+    /**
+     * The hourly rule with the project's latest live note already read
+     * ($latestWrittenAt, null when it has none), so a reader that has the
+     * note at hand makes no query of its own.
+     */
+    public static function hourlyOpenGiven(ProjectLocation $row, CarbonInterface $now, ?CarbonInterface $latestWrittenAt): bool
+    {
         $hourAgo = self::hourBefore($now);
 
         if ($row->note_hour_from !== null && $row->note_hour_from->greaterThan($hourAgo)) {
             return false;
         }
 
-        $latest = self::latestWrittenAt((string) $project->id);
-
-        return $latest === null || ! $latest->greaterThan($hourAgo);
+        return $latestWrittenAt === null || ! $latestWrittenAt->greaterThan($hourAgo);
     }
 
     public static function eligible(Project $project, ?ProjectLocation $row, string $nodeId, CarbonInterface $now): bool
