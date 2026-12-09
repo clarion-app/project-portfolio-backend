@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use Carbon\Carbon;
 use ClarionApp\Backend\Models\User;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Describe\Concerns\DescribeJourney;
 
 /**
@@ -48,5 +49,44 @@ trait NoteJourney
         }
 
         return $outcomes;
+    }
+
+    /**
+     * The change-note rows of $projectId (raw rows, soft-deleted ones
+     * included, oldest written first); fails when there are none unless
+     * $allowEmpty.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function notesOf(string $projectId, bool $allowEmpty = false): array
+    {
+        $rows = DB::table('project_portfolio_change_notes')
+            ->where('project_id', $projectId)
+            ->orderBy('written_at')
+            ->orderBy('id')
+            ->get()
+            ->map(fn ($row) => (array) $row)
+            ->all();
+        if ($rows === [] && !$allowEmpty) {
+            $this->fail("no change note for {$projectId}");
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The fourteen note columns of $nodeId's location row for $projectId
+     * (fails when the row is absent unless $allowEmpty).
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function noteColumns(string $projectId, string $nodeId = self::NODE_A, bool $allowEmpty = false): ?array
+    {
+        $row = $this->locationRow($projectId, $nodeId, $allowEmpty);
+        if ($row === null) {
+            return null;
+        }
+
+        return array_filter($row, static fn (string $column): bool => str_starts_with($column, 'note_'), ARRAY_FILTER_USE_KEY);
     }
 }

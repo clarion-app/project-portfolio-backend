@@ -3,7 +3,9 @@
 namespace ClarionApp\ProjectPortfolio\Git;
 
 /**
- * One allowlisted git call. Named constructors for exactly the allowlist; no generic constructor. `raw()` is
+ * One allowlisted git call. Named constructors for exactly the allowlist; no generic constructor.
+ * The constructors that take object ids validate them, so a bad id throws
+ * `git_unsafe_command` before any command (or process) exists. `raw()` is
  * the allowlist probe seam the safety tests use to try a subcommand that is
  * not on the allowlist — the runner must refuse it before a process starts.
  *
@@ -80,6 +82,45 @@ final class GitCommand
         return new self('init-bare', 'init', ['--bare', '-q', $target]);
     }
 
+    /** `rev-parse --verify --quiet <oid>^{commit}` (exit 1 = the commit is not there). */
+    public static function commitExists(string $oid): self
+    {
+        return new self('commit-exists', 'rev-parse', ['--verify', '--quiet', self::oid($oid).'^{commit}']);
+    }
+
+    /** `merge-base --is-ancestor <old> <head>` (exit 1 = not an ancestor). */
+    public static function isAncestor(string $old, string $head): self
+    {
+        return new self('is-ancestor', 'merge-base', ['--is-ancestor', self::oid($old), self::oid($head)]);
+    }
+
+    /** `merge-base <old> <head>` (exit 1 = no common commit). */
+    public static function mergeBase(string $old, string $head): self
+    {
+        return new self('merge-base', 'merge-base', [self::oid($old), self::oid($head)]);
+    }
+
+    /** `log -n 200 --no-show-signature --format=%s%x00 <from>..<head>` (or `<head>` when $from is null): newest first. */
+    public static function rangeSubjects(?string $from, string $head): self
+    {
+        return new self('range-subjects', 'log', ['-n', '200', '--no-show-signature', '--format=%s%x00', self::range($from, $head)]);
+    }
+
+    /** `rev-list --count <from>..<head>` (or `<head>` when $from is null). */
+    public static function rangeCount(?string $from, string $head): self
+    {
+        return new self('range-count', 'rev-list', ['--count', self::range($from, $head)]);
+    }
+
+    /** `diff --numstat -z --no-renames --no-ext-diff --no-textconv --no-color --ignore-submodules=all <from> <to>`. */
+    public static function diffNumstat(string $from, string $to): self
+    {
+        return new self('diff-numstat', 'diff', [
+            '--numstat', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=all',
+            self::oid($from), self::oid($to),
+        ]);
+    }
+
     /** The allowlist probe seam: an arbitrary subcommand the runner must refuse. */
     public static function raw(string $subcommand, array $args = []): self
     {
@@ -103,10 +144,36 @@ final class GitCommand
         return $this->kind === 'init-bare';
     }
 
-    /** The filter enumeration: exit 1 means "no filter drivers", which is a success. */
-    public function isFilterEnumeration(): bool
+    /**
+     * Exit 1 is an answer, not a failure: the filter enumeration (no filter
+     * drivers) and the three probes (`commitExists`, `isAncestor`,
+     * `mergeBase`). Any other non-zero exit is a failure.
+     */
+    public function exitOneIsAnswer(): bool
     {
-        return $this->kind === 'filter-drivers';
+        return in_array($this->kind, ['filter-drivers', 'commit-exists', 'is-ancestor', 'merge-base'], true);
+    }
+
+    /**
+     * An object id: 40 or 64 lowercase hex digits. Anything else (an
+     * option, a ref name, a range, a path) is refused before a command
+     * exists, so it can never reach a process.
+     */
+    private static function oid(string $oid): string
+    {
+        if (preg_match('/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/', $oid) !== 1) {
+            throw GitFailure::unsafeCommand();
+        }
+
+        return $oid;
+    }
+
+    /** `<from>..<head>`, or `<head>` alone when $from is null; both object ids. */
+    private static function range(?string $from, string $head): string
+    {
+        $head = self::oid($head);
+
+        return $from === null ? $head : self::oid($from).'..'.$head;
     }
 
     /**

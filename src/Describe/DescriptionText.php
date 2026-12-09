@@ -5,7 +5,8 @@ namespace ClarionApp\ProjectPortfolio\Describe;
 use ClarionApp\ProjectPortfolio\Support\TextCut;
 
 /**
- * Cleans a model's answer into the stored description:
+ * Cleans a model's answer into stored text (a description, or a change
+ * note with its own limit):
  *
  * 1. `<think>`, `<thinking>` and `<reasoning>` blocks are removed, case
  *    insensitively and across lines;
@@ -13,8 +14,8 @@ use ClarionApp\ProjectPortfolio\Support\TextCut;
  *    the text after the last such tag is kept;
  * 3. if an opening tag is left unclosed, the answer is unusable;
  * 4. whitespace is collapsed to single spaces, control characters are
- *    removed, and the text is trimmed and cut to 1,000 characters on a
- *    character boundary;
+ *    removed, and the text is trimmed and cut to the limit (1,000
+ *    characters unless given) on a character boundary;
  * 5. nothing left means unusable.
  *
  * Markup and links are not stripped: they are kept as text and shown as
@@ -36,8 +37,8 @@ final class DescriptionText
 
     private const OPENING = '#<(?:think|thinking|reasoning)>#i';
 
-    /** @return string|null the description, or null when the answer is unusable */
-    public static function clean(string $answer): ?string
+    /** @return string|null the cleaned text, or null when the answer is unusable */
+    public static function clean(string $answer, int $limit = self::MAX_CHARACTERS): ?string
     {
         $text = preg_replace(self::BLOCK, ' ', $answer);
         if (! is_string($text)) {
@@ -61,7 +62,7 @@ final class DescriptionText
             return null;
         }
 
-        $text = rtrim((string) TextCut::line($text, self::MAX_CHARACTERS));
+        $text = rtrim((string) TextCut::line($text, $limit));
 
         return $text === '' ? null : $text;
     }

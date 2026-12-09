@@ -91,6 +91,7 @@ class DescribeLane extends Model
         $this->attempt_project_id = null;
         $this->attempt_started_at = null;
         $this->attempt_until = null;
+        $this->attempt_work = null;
     }
 
     /** @return list<string> the owners skipped in the current run */

@@ -221,6 +221,20 @@ abstract class TestCase extends BaseTestCase
             $table->dateTime('describe_attempted_at')->nullable();
             $table->dateTime('describe_failed_at')->nullable();
             $table->string('describe_reason', 255)->nullable();
+            $table->string('note_base_kind', 8)->nullable();
+            $table->char('note_base_fingerprint', 64)->nullable();
+            $table->string('note_base_head_oid', 64)->nullable();
+            $table->string('note_base_branch', 255)->nullable();
+            $table->boolean('note_base_detached')->default(false);
+            $table->unsignedInteger('note_base_uncommitted_count')->nullable();
+            $table->dateTime('note_base_at')->nullable();
+            $table->char('note_seen_fingerprint', 64)->nullable();
+            $table->dateTime('note_owed_since')->nullable();
+            $table->dateTime('note_hour_from')->nullable();
+            $table->char('note_attempt_id', 36)->nullable();
+            $table->dateTime('note_attempted_at')->nullable();
+            $table->dateTime('note_failed_at')->nullable();
+            $table->string('note_reason', 255)->nullable();
 
             $table->primary(['node_id', 'project_id']);
             $table->unique(['node_id', 'path_hash']);
@@ -256,6 +270,7 @@ abstract class TestCase extends BaseTestCase
             $table->dateTime('attempt_until')->nullable();
             $table->dateTime('created_at')->nullable();
             $table->dateTime('updated_at')->nullable();
+            $table->string('attempt_work', 16)->nullable();
         });
 
         Schema::create('project_portfolio_description_requests', function (Blueprint $table) {
@@ -266,6 +281,7 @@ abstract class TestCase extends BaseTestCase
             $table->uuid('user_id');
             $table->dateTime('counted_at');
             $table->dateTime('created_at')->nullable();
+            $table->string('work', 16)->default('description');
 
             $table->index(['node_id', 'counted_at']);
         });
@@ -286,6 +302,37 @@ abstract class TestCase extends BaseTestCase
             $table->dateTime('updated_at')->nullable();
 
             $table->unique(['node_id', 'user_id']);
+        });
+
+        // The two change-note tables, identical to the change-note migration.
+        Schema::create('project_portfolio_change_notes', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->uuid('user_id')->index();
+            $table->uuid('project_id');
+            $table->string('text', 600);
+            $table->dateTime('written_at');
+            $table->dateTime('period_start');
+            $table->dateTime('period_end');
+            $table->string('model', 255);
+            $table->string('change_kind', 24);
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
+            $table->dateTime('deleted_at')->nullable();
+
+            $table->index(['project_id', 'written_at']);
+        });
+
+        Schema::create('project_portfolio_note_listings', function (Blueprint $table) {
+            $table->uuid('node_id');
+            $table->uuid('project_id');
+            $table->char('fingerprint', 64);
+            $table->mediumText('entries');
+            $table->unsignedInteger('entry_count');
+            $table->boolean('capped')->default(false);
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
+
+            $table->primary(['node_id', 'project_id']);
         });
 
         // The backend's local_nodes (node_id unique, name), declared by hand so

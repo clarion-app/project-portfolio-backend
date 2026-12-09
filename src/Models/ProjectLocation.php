@@ -33,14 +33,28 @@ class ProjectLocation extends Model
             'coalesced_publish_at' => 'datetime',
             'describe_attempted_at' => 'datetime',
             'describe_failed_at'   => 'datetime',
+            'note_base_detached'   => 'boolean',
+            'note_base_uncommitted_count' => 'integer',
+            'note_base_at'         => 'datetime',
+            'note_owed_since'      => 'datetime',
+            'note_hour_from'       => 'datetime',
+            'note_attempted_at'    => 'datetime',
+            'note_failed_at'       => 'datetime',
         ];
     }
 
-    /** The failure sentence of the last describe attempt is cut to one line of 255 characters. */
+    /**
+     * Strings from outside are cut before saving: the failure sentences to
+     * one line of 255 characters, the starting branch the way the project
+     * cuts its branch (255 characters, control characters and invalid
+     * UTF-8 dropped, whitespace kept).
+     */
     public function setAttribute($key, $value)
     {
-        if ($key === 'describe_reason' && is_string($value)) {
+        if (($key === 'describe_reason' || $key === 'note_reason') && is_string($value)) {
             $value = TextCut::line($value, 255);
+        } elseif ($key === 'note_base_branch' && is_string($value)) {
+            $value = TextCut::cut($value, 255);
         }
 
         return parent::setAttribute($key, $value);

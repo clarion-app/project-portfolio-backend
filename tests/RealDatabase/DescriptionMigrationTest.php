@@ -90,6 +90,7 @@ class DescriptionMigrationTest extends RealDatabaseTestCase
                 'attempt_project_id' => self::UUID_NULL,
                 'attempt_started_at' => self::DT_NULL,
                 'attempt_until'      => self::DT_NULL,
+                'attempt_work'       => [['varchar'], 16, 'YES', false, null],
                 'created_at'         => self::STAMP_NULL,
                 'updated_at'         => self::STAMP_NULL,
             ],
@@ -100,6 +101,7 @@ class DescriptionMigrationTest extends RealDatabaseTestCase
                 'project_id' => self::UUID,
                 'user_id'    => self::UUID,
                 'counted_at' => self::DT,
+                'work'       => [['varchar'], 16, 'NO', false, null],
                 'created_at' => self::STAMP_NULL,
             ],
             'project_portfolio_model_tests' => [
@@ -232,8 +234,13 @@ class DescriptionMigrationTest extends RealDatabaseTestCase
 
             $this->assertSame($expected, $this->schemaSnapshot(), 'down() drops the four tables and the nine columns, and nothing else');
         } finally {
-            // Put the schema back for the other tests of this class.
+            // Put the schema back for the other tests of this class: this
+            // migration, then every later one (they add columns to the
+            // tables this one creates).
             $migration->up();
+            foreach ($this->laterMigrations() as $later) {
+                $later->up();
+            }
         }
 
         $this->assertSame($before, $this->schemaSnapshot(), 'up() after down() restores the same schema');
@@ -279,6 +286,20 @@ class DescriptionMigrationTest extends RealDatabaseTestCase
         $this->assertIsObject($migration, 'the migration file returns a migration');
 
         return $migration;
+    }
+
+    /** @return list<object> the package's migrations after this one, in order */
+    private function laterMigrations(): array
+    {
+        $later = [];
+        foreach (glob(dirname(__DIR__, 2).'/database/migrations/*.php') ?: [] as $file) {
+            if (strcmp(basename($file), basename(self::MIGRATION)) > 0) {
+                $later[basename($file)] = $file;
+            }
+        }
+        ksort($later);
+
+        return array_values(array_map(static fn (string $file): object => require $file, $later));
     }
 
     private function hasTable(string $table): bool

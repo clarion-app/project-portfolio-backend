@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Git;
 
+use ClarionApp\ProjectPortfolio\Notes\NumstatParser;
 use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
 use ClarionApp\ProjectPortfolio\Scan\CheckTimeout;
 use ClarionApp\ProjectPortfolio\Support\TextCut;
@@ -160,8 +161,17 @@ final class GitRunner
      */
     public function recentSubjects(string $path, GitRepository $repo): array
     {
-        $output = $this->run(GitCommand::recentSubjects(), $path, $repo, $this->filterOverrides($path));
+        return self::subjectsOf($this->run(GitCommand::recentSubjects(), $path, $repo, $this->filterOverrides($path)));
+    }
 
+    /**
+     * `%s%x00` log output as subjects: control characters removed, each
+     * cut to 200 characters, empty ones dropped.
+     *
+     * @return list<string>
+     */
+    private static function subjectsOf(string $output): array
+    {
         $subjects = [];
         foreach (explode("\0", $output) as $i => $part) {
             // Each entry is `subject NUL` followed by git's line terminator.
@@ -203,6 +213,108 @@ final class GitRunner
         } finally {
             $this->removeTree($bare);
         }
+    }
+
+    /**
+     * Run an allowlisted command whose exit 1 is an answer (the three
+     * history probes): `{exit, output}` for exit 0, and for exit 1 when
+     * the command's exit 1 is an answer. Any other exit is `git_failed`.
+     *
+     * @return array{exit: int, output: string}
+     */
+    public function probe(GitCommand $command, string $path, GitRepository $repo): array
+    {
+        $this->assertAllowlisted($command);
+        $process = $this->processFor($command, $path, $repo, $this->filterOverrides($path));
+        $this->runProcess($process);
+        $this->assertSucceeded($process, $command);
+
+        return ['exit' => (int) $process->getExitCode(), 'output' => $process->getOutput()];
+    }
+
+    /** Whether $oid names a commit in the repository (false once it was garbage-collected). */
+    public function commitExists(string $path, GitRepository $repo, string $oid): bool
+    {
+        return $this->probe(GitCommand::commitExists($oid), $path, $repo)['exit'] === 0;
+    }
+
+    /** Whether $old is an ancestor of $head (a commit is its own ancestor). */
+    public function isAncestor(string $path, GitRepository $repo, string $old, string $head): bool
+    {
+        return $this->probe(GitCommand::isAncestor($old, $head), $path, $repo)['exit'] === 0;
+    }
+
+    /** The best common commit of $old and $head, or null when the histories share none. */
+    public function mergeBase(string $path, GitRepository $repo, string $old, string $head): ?string
+    {
+        $answer = $this->probe(GitCommand::mergeBase($old, $head), $path, $repo);
+        $oid = trim($answer['output']);
+
+        return $answer['exit'] === 0 && $oid !== '' ? $oid : null;
+    }
+
+    /**
+     * The subjects of `<from>..<head>` (or of every commit of `<head>` when
+     * $from is null), newest first, at most 200, each with control
+     * characters removed and cut to 200 characters. Pinned to the given
+     * head, never the symbolic HEAD.
+     *
+     * @return list<string>
+     */
+    public function rangeSubjects(string $path, GitRepository $repo, ?string $from, string $head): array
+    {
+        return self::subjectsOf($this->run(GitCommand::rangeSubjects($from, $head), $path, $repo, $this->filterOverrides($path)));
+    }
+
+    /** The number of commits in `<from>..<head>` (or of every commit of `<head>` when $from is null). */
+    public function rangeCount(string $path, GitRepository $repo, ?string $from, string $head): int
+    {
+        return (int) trim($this->run(GitCommand::rangeCount($from, $head), $path, $repo, $this->filterOverrides($path)));
+    }
+
+    /**
+     * The numstat of `<from>` → `<to>`, streamed into NumstatParser. Once
+     * the parser wants no more (after its entry limit), git is stopped
+     * and the result says it was cut short.
+     *
+     * @return array{entries: list<array{path: string, added: ?int, removed: ?int, binary: bool}>, total_files: int, total_added: int, total_removed: int, binary_count: int, secret_count: int, cut_short: bool}
+     */
+    public function diffNumstat(string $path, GitRepository $repo, string $from, string $to): array
+    {
+        $command = GitCommand::diffNumstat($from, $to);
+        $this->assertAllowlisted($command);
+        $process = $this->processFor($command, $path, $repo, $this->filterOverrides($path));
+        $parser = new NumstatParser();
+
+        $stopped = false;
+        $this->guardProcess(function () use ($process, $parser, &$stopped): void {
+            $process->start();
+            foreach ($process->getIterator(Process::ITER_SKIP_ERR) as $chunk) {
+                if (!$parser->feed($chunk)) {
+                    $stopped = true;
+                    break;
+                }
+            }
+            if ($stopped) {
+                $process->stop(0);
+
+                return;
+            }
+            $process->wait();
+        });
+        if (!$stopped) {
+            $this->assertSucceeded($process, $command);
+        }
+
+        return $parser->result();
+    }
+
+    /** Git's empty tree id for an object format of $oidLength hex digits (64: SHA-256, otherwise SHA-1). */
+    public static function emptyTree(int $oidLength): string
+    {
+        return $oidLength === 64
+            ? '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321'
+            : '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
     }
 
     // ------------------------------------------------------------------
@@ -362,12 +474,20 @@ final class GitRunner
      */
     private function runProcess(Process $process, ?callable $callback = null): void
     {
-        try {
+        $this->guardProcess(static function () use ($process, $callback): void {
             if ($callback === null) {
                 $process->run();
             } else {
                 $process->run($callback);
             }
+        });
+    }
+
+    /** Run $work (which starts and drives a process), mapping the process failure modes as runProcess() does. */
+    private function guardProcess(callable $work): void
+    {
+        try {
+            $work();
         } catch (ProcessTimedOutException) {
             // The command was stopped. When the per-project deadline passed
             // while it ran, the check is over: `CheckTimeout`. When only
@@ -385,13 +505,14 @@ final class GitRunner
     }
 
     /**
-     * A finished process that did not exit 0 is `git_failed` — except the
-     * filter enumeration, where exit 1 means "no filter drivers" (a success).
+     * A finished process that did not exit 0 is `git_failed` — except a
+     * command whose exit 1 is an answer (the filter enumeration: "no filter
+     * drivers"; the three history probes: "no").
      */
     private function assertSucceeded(Process $process, GitCommand $command): void
     {
         $exit = $process->getExitCode();
-        if ($exit === 0 || ($exit === 1 && $command->isFilterEnumeration())) {
+        if ($exit === 0 || ($exit === 1 && $command->exitOneIsAnswer())) {
             return;
         }
         throw GitFailure::failed();
