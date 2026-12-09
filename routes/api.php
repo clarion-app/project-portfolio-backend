@@ -15,6 +15,7 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api'], 'prefix' => $thi
     Route::post('projects/{id}/resume', [ProjectController::class, 'resume'])->name('projectPortfolio.projects.resume');
     Route::delete('projects/{id}', [ProjectController::class, 'destroy'])->name('projectPortfolio.projects.remove');
     Route::post('projects/{id}/move', [ProjectController::class, 'move'])->name('projectPortfolio.projects.move');
+    Route::get('projects/{id}/change-notes', [ProjectController::class, 'changeNotes'])->name('projectPortfolio.projects.changeNotes');
 
     Route::get('settings/analysis-model', [AnalysisSettingsController::class, 'show'])->name('projectPortfolio.settings.show');
     Route::put('settings/analysis-model', [AnalysisSettingsController::class, 'update'])->name('projectPortfolio.settings.update');

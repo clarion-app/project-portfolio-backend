@@ -4,7 +4,6 @@ namespace ClarionApp\ProjectPortfolio\Analysis;
 
 use Carbon\CarbonInterface;
 use ClarionApp\ProjectPortfolio\Describe\DescribeLimits;
-use ClarionApp\ProjectPortfolio\Describe\DescriptionNeed;
 use ClarionApp\ProjectPortfolio\Jobs\DescribeProjectJob;
 use ClarionApp\ProjectPortfolio\Jobs\TestAnalysisModelJob;
 use ClarionApp\ProjectPortfolio\Models\DescribeLane;
@@ -15,8 +14,8 @@ use Illuminate\Support\Str;
 
 /**
  * The only place that queues the package's model work: the links of a
- * description run (`DescribeProjectJob`) and a user's Test of a server and
- * model (`TestAnalysisModelJob`). Every decision is made under a row lock
+ * run of descriptions and change notes (`DescribeProjectJob`) and a user's
+ * Test of a server and model (`TestAnalysisModelJob`). Every decision is made under a row lock
  * and every job is queued only once that decision commits.
  */
 class AnalysisDispatcher
@@ -60,13 +59,13 @@ class AnalysisDispatcher
     public function __construct(private readonly ?AnalysisModel $analysisModel = null) {}
 
     /**
-     * The scheduled sweep's one decision: start a run of descriptions on
-     * this node, or say why not. Under the lane lock, refused in this
-     * order: the setting is not ready (`no_model`), a limit is 0
-     * (`limits_zero`), the node is backing off after a server failure
-     * (`backoff`), the current run is still going (`busy`), the daily
-     * count is reached (`daily_limit`), no project is eligible
-     * (`nothing`). Otherwise a run that never ended (its job was lost or
+     * The scheduled sweep's one decision: start a run of model work
+     * (descriptions and change notes) on this node, or say why not. Under
+     * the lane lock, refused in this order: the setting is not ready
+     * (`no_model`), a limit is 0 (`limits_zero`), the node is backing off
+     * after a server failure (`backoff`), the current run is still going
+     * (`busy`), the daily count is reached (`daily_limit`), no work of
+     * either kind is eligible (`nothing`). Otherwise a run that never ended (its job was lost or
      * its worker died) is ended as `lapsed`, a new run starts, and its
      * first job is queued after the commit (`queued`).
      */
@@ -94,7 +93,7 @@ class AnalysisDispatcher
                 return self::DAILY_LIMIT;
             }
 
-            $candidate = DescriptionNeed::firstCandidate(
+            $candidate = WorkQueue::firstCandidate(
                 $nodeId,
                 $now,
                 static fn ($project, $row): bool => true,
@@ -128,7 +127,8 @@ class AnalysisDispatcher
 
     /**
      * Continue the run after a recorded attempt, or end it. Called only by
-     * `DescriptionWriter::record()`, inside its transaction, with the lane
+     * `DescriptionWriter::record()` and `NoteWriter::record()`, inside their
+     * transaction, with the lane
      * it already holds locked: so the next token is on the lane before the
      * attempt is released, and no sweep can see the run as lapsed between
      * links. The next job is queued only once that transaction commits.

@@ -15,6 +15,7 @@ use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * `MaterialReader::read()` on real directories added and checked through
@@ -33,6 +34,7 @@ use Tests\TestCase;
  */
 class MaterialTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -503,6 +505,7 @@ class MaterialTest extends TestCase
         // The next scan decides again.
         file_put_contents($this->dirOf($emptied).'/a.txt', 'back');
         $this->scanAt(null, $emptied);
+        $this->settleNoteStartingPoints();
         $this->assertNotNull($this->locationRow($emptied)['material_fingerprint']);
         $this->assertTrue($this->shownProject($emptied)['summary_pending'], 'pending again once the scan sees material');
     }

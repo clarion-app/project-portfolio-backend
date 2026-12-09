@@ -3,9 +3,10 @@
 namespace ClarionApp\ProjectPortfolio\Http\Resources;
 
 use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
-use ClarionApp\ProjectPortfolio\Describe\DescriptionState;
+use ClarionApp\ProjectPortfolio\Describe\SummaryState;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Notes\ChangeNotes;
 use ClarionApp\ProjectPortfolio\Portfolio\ActivityState;
 use ClarionApp\ProjectPortfolio\Portfolio\AtRisk;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
@@ -32,7 +33,7 @@ class ProjectResource extends JsonResource
             : null;
 
         [$heldHere, $nodeId, $needsReAdd] = self::holding($project, $row, $thisNode);
-        $summary = DescriptionState::of(
+        $summary = SummaryState::of(
             $project,
             ($heldHere && $row !== null) ? $row : null,
             DescriptionContext::for($request),
@@ -61,6 +62,7 @@ class ProjectResource extends JsonResource
             'needs_re_add'     => $needsReAdd,
             'location'         => ($heldHere && $row !== null) ? self::location($row) : null,
             'description'      => self::description($project),
+            'latest_change_note' => self::latestChangeNote($request, $project),
             'summary_pending'  => $summary['pending'],
             'summary_pending_reason' => $summary['reason'],
         ];
@@ -109,6 +111,19 @@ class ProjectResource extends JsonResource
             'produced_at' => self::time($project->description_at),
             'model'       => $project->description_model,
         ];
+    }
+
+    /**
+     * The project's newest change note visible to its owner (whichever
+     * node wrote it), or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function latestChangeNote(Request $request, Project $project): ?array
+    {
+        $note = ChangeNotes::latestOf($request, $project);
+
+        return $note === null ? null : ChangeNoteResource::shape($note);
     }
 
     /** @return array<string, mixed>|null */

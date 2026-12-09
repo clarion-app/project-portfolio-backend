@@ -30,8 +30,8 @@ final class DescriptionState
         'in_progress'           => 'A description is being written now.',
         'server_backoff'        => 'The chosen model server failed recently. Descriptions resume after a short pause.',
         'once_a_day'            => 'A project gets at most one new description a day.',
-        'daily_limit'           => 'This node has made its daily number of description requests. Descriptions continue as the count drops.',
-        'waiting'               => 'Waiting for its turn. Descriptions are written one at a time, a limited number each minute.',
+        'daily_limit'           => 'This node has made its daily number of model requests. Descriptions continue as the count drops.',
+        'waiting'               => 'Waiting for its turn. Model requests are made one at a time, a limited number each minute.',
     ];
 
     /**

@@ -131,6 +131,42 @@ class AssistantOfferingTest extends TestCase
         );
     }
 
+    /**
+     * The change-notes listing is named explicitly
+     * (`projectPortfolio.projects.changeNotes`), is in the document without a
+     * summary, and its path matches both denylist patterns, so a later
+     * widening of the offering cannot expose it unnoticed.
+     */
+    #[Test]
+    public function the_change_notes_operation_is_named_without_a_summary_and_matches_the_denylist(): void
+    {
+        $this->useBootOrder(self::NODE_ORDER);
+
+        $found = null;
+        foreach ($this->projectPortfolioOperations() as $operation) {
+            if ($operation['operationId'] === 'projectPortfolio.projects.changeNotes') {
+                $found = $operation;
+            }
+        }
+
+        $this->assertNotNull($found, 'the change-notes operation is in the generated document');
+        $this->assertSame(self::PACKAGE_PATH.'/projects/{id}/change-notes', $found['path'], 'the change-notes path');
+        $this->assertSame('GET', $found['method'], 'the change-notes listing is a GET');
+        $this->assertNull($found['summary'], 'it has no summary (hidden from the assistant)');
+
+        $denylist = config('llm-client.api_denylist');
+        $this->assertContains('/clarion-app/project-portfolio*', $denylist, 'the bare package pattern');
+        $this->assertContains('/api/clarion-app/project-portfolio*', $denylist, 'the api-prefixed package pattern');
+        $this->assertTrue(
+            fnmatch('/api/clarion-app/project-portfolio*', '/api'.self::PACKAGE_PATH.'/projects/{id}/change-notes'),
+            'the api-prefixed pattern matches the change-notes path'
+        );
+        $this->assertTrue(
+            fnmatch('/clarion-app/project-portfolio*', self::PACKAGE_PATH.'/projects/{id}/change-notes'),
+            'the bare pattern matches the change-notes path in its bare form'
+        );
+    }
+
     /** @return array<string, array{0: string, 1: string, 2: string}> operationId, method, path */
     public static function settingsOperations(): array
     {

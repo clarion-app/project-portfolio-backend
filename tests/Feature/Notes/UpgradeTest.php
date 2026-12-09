@@ -21,6 +21,10 @@ use Tests\TestCase;
  * no note is written, nothing more is published, and the descriptions
  * and every scan column stay as they were. A check the scan holds back
  * for coalescing sets the starting point the same way.
+ *
+ * Three simulated hours of scans and describe runs every minute after the
+ * upgrade ask for nothing and write no note; the descriptions stay. The
+ * first commit after that gets exactly one note.
  */
 class UpgradeTest extends TestCase
 {
@@ -151,7 +155,53 @@ class UpgradeTest extends TestCase
         $this->assertSame(0, DB::table('project_portfolio_change_notes')->count(), 'no change note');
     }
 
+    #[Test]
+    public function three_hours_after_the_upgrade_bring_no_burst_and_the_next_commit_one_note(): void
+    {
+        $git = $this->builder->noCommits('legacy-tool');
+        $this->builder->commitAt($git, '2023-03-01T10:00:00Z', 'Start the catalogue', ['README.md' => "# Legacy tool\n", 'src/a.php' => "<?php // a\n"]);
+        $this->builder->commitAt($git, '2025-11-20T08:15:00Z', 'Add the exporter', ['src/export.php' => "<?php // export\n"]);
+        file_put_contents($git.'/src/a.php', "<?php // a, edited and not committed\n");
+        file_put_contents($git.'/todo.txt', "later\n");
+        $plain = $this->builder->plainDir('legacy-plain');
+        file_put_contents($plain.'/README.md', "Survey exports.\n");
+
+        $owner = $this->makeUser();
+        $gitId = $this->addRepo($this->builder, $git, $owner);
+        $plainId = $this->addRepo($this->builder, $plain, $owner);
+        [$standIn] = $this->chosenStandIn([ModelStandIn::ok(self::ANSWER_GIT), ModelStandIn::ok(self::ANSWER_PLAIN), ModelStandIn::ok('The exporter gained a CSV option.')]);
+        Carbon::setTestNow(Carbon::now('UTC')->addMinute());
+        $this->assertSame('queued', $this->describeAndWork(), 'premise: the description run starts');
+        $this->assertCount(2, $standIn->requests(), 'premise: two description requests');
+
+        $this->asBeforeTheUpgrade();
+        $described = [$gitId => $this->descriptionOf($gitId), $plainId => $this->descriptionOf($plainId)];
+
+        $outcomes = $this->everyMinuteFor(180);
+
+        $this->assertNotNull($this->locationRow($gitId)['note_base_fingerprint'], 'premise: the scans set the starting points');
+        $this->assertSame([], array_values(array_diff($outcomes, ['nothing'])), 'no run starts');
+        $this->assertCount(2, $standIn->requests(), 'no request at all');
+        $this->assertSame(0, DB::table('project_portfolio_change_notes')->count(), 'no change note');
+        foreach ($described as $id => $description) {
+            $this->assertSame($description, $this->descriptionOf($id), 'the description is unchanged');
+        }
+
+        $this->builder->commit($git, 'Add a CSV option', ['src/csv.php' => "<?php // csv\n"]);
+        $this->assertSame('queued', $this->scanAndNote($gitId), 'the commit starts a run');
+        $this->assertSame(['Add a CSV option'], $this->sectionLines($this->oneNoteRequest($standIn), 'COMMIT SUBJECTS'), 'the note covers the new commit only');
+        $this->assertCount(3, $standIn->requests(), 'exactly one more request');
+        $this->assertCount(1, $this->notesOf($gitId), 'exactly one note');
+        $this->assertSame([], $this->notesOf($plainId, allowEmpty: true), 'none for the unchanged directory');
+    }
+
     // ------------------------------------------------------------------
+
+    /** The description columns of $projectId's record. */
+    private function descriptionOf(string $projectId): array
+    {
+        return array_intersect_key($this->projectRow($projectId), array_flip(['description', 'description_at', 'description_model', 'description_fingerprint']));
+    }
 
     /**
      * The note state the change-notes migration leaves: every note column

@@ -12,6 +12,7 @@ use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * Every reader of "summary pending" agrees with the run. Each project's
@@ -31,6 +32,7 @@ use Tests\TestCase;
  */
 class PendingReadersTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -111,6 +113,7 @@ class PendingReadersTest extends TestCase
         file_put_contents($this->dirs['O'].'/README.md', "Marker-O. Rewritten.\n");
         file_put_contents($this->dirs['R'].'/README.md', "Marker-R. Rewritten.\n");
         $this->scanAt($t0->copy()->addHours(25), $ids['O'], $ids['R'], $ids['F2']);
+        $this->settleNoteStartingPoints();
 
         // Paused, about to go missing, never successfully checked, empty.
         $ids['P'] = $this->project('P');
@@ -295,6 +298,7 @@ class PendingReadersTest extends TestCase
         // N1, changed within a day of its description, waits for the day first.
         file_put_contents($this->dirs['N1'].'/README.md', "Marker-N1. Rewritten.\n");
         $this->scanAt(Carbon::now('UTC')->addMinutes(16), $ids['N1'], $ids['F'], $ids['N2']);
+        $this->settleNoteStartingPoints();
         config(['project-portfolio.describe_daily_limit' => 3]);
         $this->assertReasons($ids, ['F' => 'last_failed', 'N1' => 'once_a_day', 'N2' => 'last_failed', 'N3' => 'daily_limit']);
         $this->assertSame('daily_limit', $this->describeAndWork());

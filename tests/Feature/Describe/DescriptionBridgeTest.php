@@ -17,6 +17,7 @@ use Tests\Support\ProjectFixtures;
 use Tests\Support\RecordingMultiChain;
 use Tests\Support\ReplicatesRows;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * The description on the bridge (recording bridge): a description is
@@ -30,6 +31,7 @@ use Tests\TestCase;
  */
 class DescriptionBridgeTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -209,6 +211,7 @@ class DescriptionBridgeTest extends TestCase
             $at = $at->copy()->addHours(25);
             file_put_contents($this->dir.'/README.md', "The finch tool, {$version} version.\n");
             $this->scanAt($at, $id);
+            $this->settleNoteStartingPoints();
             $this->assertSame('queued', $this->describeAndWork());
         }
         $this->assertCount(3, $s->requests(), 'premise: three descriptions');

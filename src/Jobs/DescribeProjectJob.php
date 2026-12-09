@@ -4,14 +4,20 @@ namespace ClarionApp\ProjectPortfolio\Jobs;
 
 use ClarionApp\LlmClient\ValueObjects\OneShotFailureKind;
 use ClarionApp\ProjectPortfolio\Analysis\ModelGateway;
+use ClarionApp\ProjectPortfolio\Analysis\WorkClaims;
 use ClarionApp\ProjectPortfolio\Describe\DescribeOutcome;
 use ClarionApp\ProjectPortfolio\Describe\DescriptionClaim;
-use ClarionApp\ProjectPortfolio\Describe\DescriptionClaims;
 use ClarionApp\ProjectPortfolio\Describe\DescriptionPrompt;
 use ClarionApp\ProjectPortfolio\Describe\DescriptionWriter;
 use ClarionApp\ProjectPortfolio\Describe\MaterialOutcome;
 use ClarionApp\ProjectPortfolio\Describe\MaterialReader;
 use ClarionApp\ProjectPortfolio\Describe\RequestBound;
+use ClarionApp\ProjectPortfolio\Notes\NoteClaim;
+use ClarionApp\ProjectPortfolio\Notes\NoteMaterialOutcome;
+use ClarionApp\ProjectPortfolio\Notes\NoteMaterialReader;
+use ClarionApp\ProjectPortfolio\Notes\NoteOutcome;
+use ClarionApp\ProjectPortfolio\Notes\NotePrompt;
+use ClarionApp\ProjectPortfolio\Notes\NoteWriter;
 use ClarionApp\ProjectPortfolio\Support\AmbientContext;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Bus\Queueable;
@@ -23,15 +29,17 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * One link of a description run: at most one model request.
+ * One link of a run of model work: at most one model request, for a
+ * project's description or for its change note.
  *
  * The payload is the node id, the run id and the queued token only (never
  * a project or any material). A second delivery (`attempts() > 1`), a job
  * for another node and a copy whose token the lane no longer waits for do
- * nothing. Otherwise: claim one project, read its material under the
- * scan's gates, build the request, ask the chosen server and model once
- * for the project's owner, and record the outcome. Recording also
- * continues or ends the run; this job does nothing after it.
+ * nothing. Otherwise: claim one piece of work (`WorkClaims`), read its
+ * material under the scan's gates, build the request, ask the chosen
+ * server and model once for the project's owner, and record the outcome
+ * with the writer of its kind. Recording also continues or ends the run;
+ * this job does nothing after it.
  *
  * Context `run_id`/`task_budget_id` are hidden for the job and put back in
  * a `finally`. Every failure after the claim is recorded as a failed
@@ -66,8 +74,21 @@ class DescribeProjectJob implements ShouldQueue
         $ambient = AmbientContext::hide();
 
         try {
-            $claim = DescriptionClaims::claim($this->nodeId, $this->runId, $this->token, Carbon::now());
+            $claim = WorkClaims::claim($this->nodeId, $this->runId, $this->token, Carbon::now());
             if ($claim === null) {
+                return;
+            }
+
+            if ($claim instanceof NoteClaim) {
+                try {
+                    $outcome = $this->note($claim, $gateway);
+                } catch (Throwable $e) {
+                    self::log($e);
+                    $outcome = NoteOutcome::failed(OneShotFailureKind::Failed, ModelGateway::UNAVAILABLE);
+                }
+
+                NoteWriter::record($claim, $outcome, Carbon::now());
+
                 return;
             }
 
@@ -108,8 +129,29 @@ class DescribeProjectJob implements ShouldQueue
         return DescribeOutcome::fromResult($result, $material->material->fingerprint);
     }
 
+    /** Read the change-note material and, when there is a change to note, make the one request. */
+    private function note(NoteClaim $claim, ModelGateway $gateway): NoteOutcome
+    {
+        $material = NoteMaterialReader::read($claim->nodeId, $claim->projectId, $claim);
+        if ($material->kind !== NoteMaterialOutcome::READY || $material->material === null) {
+            return NoteOutcome::fromMaterial($material);
+        }
+
+        $prompt = NotePrompt::build($material->material);
+
+        $result = $gateway->ask(
+            $claim->ownerId,
+            $claim->serverId,
+            $claim->model,
+            $prompt['instructions'],
+            $prompt['text'],
+        );
+
+        return NoteOutcome::fromResult($result, $material->material);
+    }
+
     private static function log(Throwable $e): void
     {
-        Log::warning('project-portfolio: a description attempt failed', ['exception' => $e::class]);
+        Log::warning('project-portfolio: a model work attempt failed', ['exception' => $e::class]);
     }
 }

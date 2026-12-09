@@ -14,6 +14,7 @@ use Tests\Support\ProjectFixtures;
 use Tests\Support\RecordingMultiChain;
 use Tests\Support\ReplicatesRows;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * Paused, missing, moved and removed projects, each reached through the
@@ -37,6 +38,7 @@ use Tests\TestCase;
  */
 class ProjectStatesTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -74,6 +76,7 @@ class ProjectStatesTest extends TestCase
         // The README changes and the scan sees it: the project needs a new description.
         file_put_contents($dir.'/README.md', "The finch tool, rewritten.\n");
         $this->scanAt($this->t0->copy()->addHours(25), $id);
+        $this->settleNoteStartingPoints();
         $this->assertTrue($this->shownProject($id)['summary_pending'], 'premise: pending after the README change');
 
         $pause = $this->actingAs($this->owner)->postJson($this->api('/projects/'.$id.'/pause'));
@@ -118,6 +121,7 @@ class ProjectStatesTest extends TestCase
 
         file_put_contents($dir.'/README.md', "The finch tool, rewritten.\n");
         $this->scanAt($this->t0->copy()->addHours(25), $id);
+        $this->settleNoteStartingPoints();
         $this->assertTrue($this->shownProject($id)['summary_pending'], 'premise: pending after the README change');
 
         rename($dir, $dir.'-gone');
@@ -586,6 +590,7 @@ class ProjectStatesTest extends TestCase
     {
         file_put_contents($dir.'/README.md', "The finch tool, rewritten.\n");
         $this->scanAt($this->t0->copy()->addHours(25), $id);
+        $this->settleNoteStartingPoints();
         $this->assertTrue($this->shownProject($id)['summary_pending'], 'premise: pending after the README change');
     }
 

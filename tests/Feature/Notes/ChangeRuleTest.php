@@ -29,6 +29,14 @@ use Tests\TestCase;
  * one does; error and missing outcomes leave every note column alone. The
  * scan starts no extra git process, writes no listing for a repository,
  * queues nothing and asks no model.
+ *
+ * Through the describe sweep and the queue: a plain directory's change is
+ * noted from names marked added, modified or removed, never contents; an
+ * uncommitted change is noted as such, a file reverted to clean with what
+ * is still uncommitted and how many files were at the last note. What is
+ * not a change makes no request, and neither do six hours of checks that
+ * see nothing new. A change undone between the scan and the job makes no
+ * request, is not counted and is not picked again in that run.
  */
 class ChangeRuleTest extends TestCase
 {
@@ -359,6 +367,209 @@ class ChangeRuleTest extends TestCase
         $this->assertSame([], $standIn->requests(), 'no model is asked');
         $this->assertNull($this->noteListing($id, allowEmpty: true), 'no listing is stored for a git repository');
         $this->assertOwed($id, self::gitNotePrint($next, 'main'), self::gitNotePrint($base, 'main', ['todo.txt' => 'new']), $at, 'the commit is seen');
+    }
+
+    #[Test]
+    public function a_plain_directory_change_is_noted_from_names_only(): void
+    {
+        [$s] = $this->chosenStandIn();
+        $dir = $this->builder->plainDir('plain-notes');
+        file_put_contents($dir.'/README.md', "Survey exports.\n");
+        file_put_contents($dir.'/a.txt', "alpha\n");
+        file_put_contents($dir.'/b.txt', "beta\n");
+        file_put_contents($dir.'/e.txt', "epsilon\n");
+        foreach (['README.md', 'a.txt', 'b.txt', 'e.txt'] as $name) {
+            touch($dir.'/'.$name, 1767225600);
+        }
+        $id = $this->addRepo($this->builder, $dir);
+        $this->describedFirst($id, $s);
+
+        file_put_contents($dir.'/c.txt', "CONTENT-ADDED-5e0c11\n");
+        file_put_contents($dir.'/a.txt', "CONTENT-MODIFIED-a93b70, a longer alpha\n");
+        touch($dir.'/a.txt', 1767225600);
+        unlink($dir.'/b.txt');
+        touch($dir.'/e.txt', 1767225600 + 86400);
+        $this->assertSame('queued', $this->scanAndNote($id), 'the change starts a run');
+
+        $text = $this->oneNoteRequest($s);
+        $lines = $this->sectionLines($text, 'CHANGED FILES');
+        foreach (['added c.txt', 'modified a.txt', 'removed b.txt', 'modified e.txt'] as $line) {
+            $this->assertContains($line, $lines, "the request names {$line}");
+        }
+        foreach (['README.md', 'CONTENT-ADDED-5e0c11', 'CONTENT-MODIFIED-a93b70', 'epsilon', 'beta', $dir] as $withheld) {
+            $this->assertStringNotContainsString($withheld, $text, "no {$withheld} in the request");
+        }
+        foreach (['BRANCH', 'COMMIT SUBJECTS', 'DIFF STATISTICS', 'UNCOMMITTED FILES'] as $section) {
+            $this->assertNull(self::noteSection($text, $section), "a plain directory's request has no {$section} section");
+        }
+        $notes = $this->notesOf($id);
+        $this->assertCount(1, $notes, 'one note');
+        $this->assertSame('files', $notes[0]['change_kind']);
+        $this->assertPlainStartingPoint($id, self::plainFiles($dir, ['README.md', 'a.txt', 'c.txt', 'e.txt']), Carbon::now('UTC'), context: 'after the note: ');
+    }
+
+    #[Test]
+    public function a_new_uncommitted_file_is_noted_as_uncommitted(): void
+    {
+        [$s] = $this->chosenStandIn();
+        $dir = $this->builder->repo('uncommitted-note');
+        $id = $this->addRepo($this->builder, $dir);
+        $this->describedFirst($id, $s);
+
+        file_put_contents($dir.'/todo.txt', "UNCOMMITTED-CONTENT-1f2e3d\n");
+        $this->assertSame('queued', $this->scanAndNote($id), 'the change starts a run');
+
+        $text = $this->oneNoteRequest($s);
+        $this->assertContains('new todo.txt', $this->sectionLines($text, 'UNCOMMITTED FILES'));
+        $this->assertNull(self::noteSection($text, 'COMMIT SUBJECTS'), 'no commit, no subjects');
+        $this->assertStringNotContainsString('UNCOMMITTED-CONTENT-1f2e3d', $text, 'no content');
+        $this->assertSame('uncommitted', $this->notesOf($id)[0]['change_kind']);
+    }
+
+    #[Test]
+    public function a_file_reverted_to_clean_is_noted_with_what_remains_and_the_count_at_the_last_note(): void
+    {
+        [$s] = $this->chosenStandIn();
+        $dir = $this->builder->repo('reverted', 'README.md', "hello\n");
+        file_put_contents($dir.'/README.md', "hello, edited\n");
+        file_put_contents($dir.'/a.txt', "a\n");
+        file_put_contents($dir.'/b.txt', "b\n");
+        $id = $this->addRepo($this->builder, $dir);
+        $this->assertNoteColumns($id, ['note_base_uncommitted_count' => 3], context: 'premise: ');
+        $this->describedFirst($id, $s);
+
+        // README reverted to clean; a.txt and b.txt still uncommitted.
+        file_put_contents($dir.'/README.md', "hello\n");
+        $this->assertSame('queued', $this->scanAndNote($id), 'the revert starts a run');
+        $lines = $this->sectionLines($this->oneNoteRequest($s), 'UNCOMMITTED FILES');
+        $this->assertContains('new a.txt', $lines);
+        $this->assertContains('new b.txt', $lines);
+        $this->assertNotContains('modified README.md', $lines, 'the reverted file is no longer uncommitted');
+        $this->assertContains('3 files were uncommitted at the last note.', $lines);
+        $this->assertSame('uncommitted', $this->notesOf($id)[0]['change_kind']);
+        $first = Carbon::now('UTC');
+
+        // An hour later, nothing is uncommitted any more.
+        unlink($dir.'/a.txt');
+        unlink($dir.'/b.txt');
+        $this->scanAt($first->copy()->addMinutes(61)->startOfSecond(), $id);
+        $this->assertSame('queued', $this->describeAndWork(), 'the next change starts a run');
+        $lines = $this->sectionLines($this->oneNoteRequest($s, 1, 'second note: '), 'UNCOMMITTED FILES');
+        $this->assertContains('No files are uncommitted now.', $lines);
+        $this->assertContains('2 files were uncommitted at the last note.', $lines);
+        $this->assertCount(2, $this->notesOf($id));
+    }
+
+    #[Test]
+    public function what_is_not_a_change_makes_no_request(): void
+    {
+        [$s] = $this->chosenStandIn();
+        $dir = $this->builder->repo('not-changes', 'README.md', "hello\n");
+        $base = $this->builder->head($dir);
+        file_put_contents($dir.'/README.md', "hello, edited\n");
+        mkdir($dir.'/notes');
+        file_put_contents($dir.'/notes/a.txt', "a\n");
+        $id = $this->addRepo($this->builder, $dir);
+        $this->describedFirst($id, $s);
+
+        $steps = [
+            'a further edit to an already uncommitted file' => function () use ($dir): void {
+                file_put_contents($dir.'/README.md', "hello, edited again and at greater length\n");
+            },
+            'a .env becoming uncommitted on its own' => function () use ($dir): void {
+                file_put_contents($dir.'/.env', "APP_KEY=x\n");
+            },
+            'a file under vendor/ becoming uncommitted on its own' => function () use ($dir): void {
+                mkdir($dir.'/vendor/acme', 0700, true);
+                file_put_contents($dir.'/vendor/acme/lib.php', "<?php\n");
+            },
+            'a file added inside an already untracked folder' => function () use ($dir): void {
+                file_put_contents($dir.'/notes/b.txt', "b\n");
+            },
+            'a commit reset back to the starting commit with the same uncommitted set' => function () use ($dir, $id, $base): void {
+                $this->builder->commit($dir, 'Committed, then reset', ['extra.txt' => "x\n"]);
+                $this->scanAt(null, $id);
+                $this->builder->resetHard($dir, $base);
+                // The commit added every file and the reset removed them: put the uncommitted set back as it was.
+                file_put_contents($dir.'/README.md', "hello, edited again and at greater length\n");
+                file_put_contents($dir.'/.env', "APP_KEY=x\n");
+                @mkdir($dir.'/vendor/acme', 0700, true);
+                file_put_contents($dir.'/vendor/acme/lib.php', "<?php\n");
+                @mkdir($dir.'/notes', 0700, true);
+                file_put_contents($dir.'/notes/a.txt', "a\n");
+                file_put_contents($dir.'/notes/b.txt', "b\n");
+            },
+        ];
+        foreach ($steps as $what => $step) {
+            $step();
+            $this->assertSame('nothing', $this->scanAndNote($id), "{$what}: no run");
+            $this->assertSame([], self::noteRequests($s), "{$what}: no request");
+        }
+        $this->assertSame([], $this->notesOf($id, allowEmpty: true), 'no note');
+
+        // A real change is still noted.
+        $this->builder->commit($dir, 'A real change', ['real.txt' => "r\n"]);
+        $this->assertSame('queued', $this->scanAndNote($id), 'a real change starts a run');
+        $this->assertSame(['A real change'], $this->sectionLines($this->oneNoteRequest($s), 'COMMIT SUBJECTS'));
+    }
+
+    #[Test]
+    public function six_hours_of_checks_that_see_nothing_new_make_no_request(): void
+    {
+        [$s] = $this->chosenStandIn();
+        $dir = $this->builder->repo('six-hours');
+        file_put_contents($dir.'/todo.txt', "later\n");
+        $id = $this->addRepo($this->builder, $dir);
+        $this->describedFirst($id, $s);
+        $checkedBefore = $this->locationRow($id)['last_checked_at'];
+
+        $outcomes = $this->everyMinuteFor(360);
+
+        $this->assertNotSame($checkedBefore, $this->locationRow($id)['last_checked_at'], 'premise: the project was checked meanwhile');
+        $this->assertSame([], array_values(array_diff($outcomes, ['nothing'])), 'no run starts');
+        $this->assertSame([], self::noteRequests($s), 'no request');
+        $this->assertSame([], $this->notesOf($id, allowEmpty: true), 'no note');
+
+        $this->builder->commit($dir, 'After six quiet hours', ['late.txt' => "l\n"]);
+        $this->assertSame('queued', $this->scanAndNote($id), 'a change after the quiet hours starts a run');
+        $this->assertSame(['After six quiet hours'], $this->sectionLines($this->oneNoteRequest($s), 'COMMIT SUBJECTS'));
+    }
+
+    #[Test]
+    public function a_change_undone_between_the_scan_and_the_job_makes_no_request_and_is_not_picked_again(): void
+    {
+        [$s] = $this->chosenStandIn();
+        $dir = $this->builder->repo('undone');
+        $base = $this->builder->head($dir);
+        $id = $this->addRepo($this->builder, $dir);
+        $basePrint = self::gitNotePrint($base, 'main');
+        $this->describedFirst($id, $s);
+        $requestsBefore = count($s->requests());
+
+        $this->builder->commit($dir, 'Soon undone', ['gone.txt' => "g\n"]);
+        $this->scanAt(null, $id);
+        $this->builder->resetHard($dir, $base);
+
+        $this->assertSame('queued', $this->describe(), 'the owed note starts a run');
+        $worked = $this->workUntilEmpty();
+        $this->assertNoFailedJobs();
+
+        $this->assertSame(2, $worked, 'two jobs: the attempt, then the next link, which finds nothing and ends the run');
+        $this->assertSame('nothing', $this->lane()['run_end_reason'], 'the run ended with nothing left, not by picking the project again');
+        $this->assertCount($requestsBefore, $s->requests(), 'no request');
+        $this->assertSame([], $this->notesOf($id, allowEmpty: true), 'no note');
+        $this->assertNotNull($this->locationRow($id)['note_attempted_at'], 'the note was tried');
+        $this->assertNoteColumns($id, [
+            'note_base_fingerprint' => $basePrint,
+            'note_seen_fingerprint' => $basePrint,
+            'note_owed_since'       => null,
+            'note_attempt_id'       => null,
+            'note_failed_at'        => null,
+            'note_reason'           => null,
+        ], context: 'nothing to note: ');
+        $this->assertSame(0, DB::table('project_portfolio_description_requests')->where('work', 'note')->count(), 'the attempt is not counted');
+        $this->assertSame(0, (int) $this->lane()['run_sent'], 'the run counts no request');
+        $this->assertSame('nothing', $this->describeAndWork(), 'nothing is owed afterwards');
     }
 
     // ------------------------------------------------------------------

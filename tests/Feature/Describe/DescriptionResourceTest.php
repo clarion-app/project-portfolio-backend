@@ -11,6 +11,7 @@ use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * The project resource's three new keys, shaped exactly as the contract
@@ -21,6 +22,7 @@ use Tests\TestCase;
  */
 class DescriptionResourceTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -85,6 +87,7 @@ class DescriptionResourceTest extends TestCase
         $this->assertSame('queued', $this->describeAndWork());
         file_put_contents($dir.'/README.md', "The finch tool, changed.\n");
         $this->scanAt($at->copy()->addHour(), $id);
+        $this->settleNoteStartingPoints();
 
         $reason = $this->shownProject($id)['summary_pending_reason'];
 

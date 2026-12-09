@@ -13,6 +13,7 @@ use Tests\RealDatabase\Concerns\DescribesOnTheRealQueue;
 use Tests\RealDatabase\Concerns\Forks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\RecordingMultiChain;
+use Tests\Support\QuietNotes;
 
 /**
  * The description fences on MariaDB, with the job in a forked worker whose
@@ -36,6 +37,7 @@ use Tests\Support\RecordingMultiChain;
 #[Group('real-db')]
 class DescriptionFenceTest extends RealDatabaseTestCase
 {
+    use QuietNotes;
     use Forks;
     use DescribesOnTheRealQueue;
 
@@ -193,6 +195,7 @@ class DescriptionFenceTest extends RealDatabaseTestCase
         file_put_contents($dirA.'/README.md', "The finch tool, rewritten on A.\n");
         Carbon::setTestNow($t0->copy()->addHours(25)->addMinutes(16));
         Artisan::call('project-portfolio:scan');
+        $this->settleNoteStartingPoints();
         foreach ([self::NODE_A, self::NODE_B] as $node) {
             $row = DB::table('project_portfolio_locations')->where('node_id', $node)->where('project_id', $id)->first();
             $this->assertNotNull($row, "premise: {$node} has a row");

@@ -6,8 +6,10 @@ use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
 use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\MoveProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
+use ClarionApp\ProjectPortfolio\Http\Resources\ChangeNoteResource;
 use ClarionApp\ProjectPortfolio\Http\Resources\ProjectResource;
 use ClarionApp\ProjectPortfolio\Models\Project;
+use ClarionApp\ProjectPortfolio\Notes\ChangeNotes;
 use ClarionApp\ProjectPortfolio\Portfolio\ActionRefusal;
 use ClarionApp\ProjectPortfolio\Portfolio\AllowedRoots;
 use ClarionApp\ProjectPortfolio\Portfolio\AlreadyAddedRefusal;
@@ -21,9 +23,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The project endpoints: list, add, show, rename, check now, pause, resume and
- * remove. Every lookup is owner-scoped (another user's project, a trashed
- * one and an unknown id answer 404 identically).
+ * The project endpoints: list, add, show, rename, check now, pause, resume,
+ * remove, move and the change notes. Every lookup is owner-scoped (another
+ * user's project, a trashed one and an unknown id answer 404 identically).
  */
 class ProjectController
 {
@@ -39,6 +41,7 @@ class ProjectController
             ->get();
 
         $nodeId = NodeIdentity::current();
+        ChangeNotes::preload($request, (string) $request->user()->id, $projects);
 
         return response()->json([
             'data' => ProjectResource::collection($projects),
@@ -183,6 +186,30 @@ class ProjectController
         }
 
         return response()->json(new ProjectResource($project), 202);
+    }
+
+    /**
+     * GET /projects/{id}/change-notes — the project's change notes, newest
+     * first, 20 per page; `before` is the cursor of the next page. A cursor
+     * this endpoint did not give is refused (422). Read-only.
+     */
+    public function changeNotes(Request $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        $cursor = $request->query('before');
+
+        $page = $cursor === null || is_string($cursor) ? ChangeNotes::page($project, $cursor) : null;
+        if ($page === null) {
+            return response()->json([
+                'reason'  => ChangeNotes::INVALID_CURSOR,
+                'message' => ChangeNotes::INVALID_CURSOR_MESSAGE,
+            ], 422);
+        }
+
+        return response()->json([
+            'data' => array_map(ChangeNoteResource::shape(...), $page['notes']),
+            'meta' => ['next_cursor' => $page['next_cursor']],
+        ]);
     }
 
     /** Owner-scoped lookup: another user's, a trashed one and an unknown id all 404. */

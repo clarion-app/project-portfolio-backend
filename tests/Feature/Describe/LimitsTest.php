@@ -18,6 +18,7 @@ use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * The limits keep cost and load bounded: a run makes at most the per-run
@@ -35,6 +36,7 @@ use Tests\TestCase;
  */
 class LimitsTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -219,6 +221,7 @@ class LimitsTest extends TestCase
         $this->assertSame('queued', $this->describeAndWork());
         file_put_contents($r2Dir.'/README.md', "Marker R2 first.\n");
         $this->scanAt($this->minute(60), $r2);
+        $this->settleNoteStartingPoints();
         $this->at(61);
         $this->assertSame('queued', $this->describeAndWork());
         $this->assertNotNull($this->projectRow($r1)['description'], 'premise: R1 described');
@@ -239,6 +242,7 @@ class LimitsTest extends TestCase
         file_put_contents($r1Dir.'/README.md', "Marker R1 second.\n");
         file_put_contents($r2Dir.'/README.md', "Marker R2 second.\n");
         $this->scanAt($this->minute($t), $r1, $r2, $n1, $n2);
+        $this->settleNoteStartingPoints();
         $s->script(ModelStandIn::empty(), ModelStandIn::ok());
         $before = count($s->requests());
 

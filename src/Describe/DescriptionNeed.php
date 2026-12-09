@@ -25,13 +25,14 @@ use Illuminate\Support\Facades\DB;
  *
  * `candidates()` reads the same conditions in SQL, in the run's order:
  * never described first, then the least recently attempted, then the
- * longest waiting, then the project id. Its callers check every row again
- * with `eligible()` under their locks.
+ * longest waiting, then the project id, with those sort keys, so
+ * `Analysis\WorkQueue` can merge them with the change-note candidates. It
+ * checks every row again with `eligible()` under the lane lock.
  */
 final class DescriptionNeed
 {
     /** Rows read per page of candidates. */
-    private const PAGE = 20;
+    public const PAGE = 20;
 
     private const DAY_SECONDS = 86400;
 
@@ -86,47 +87,17 @@ final class DescriptionNeed
     }
 
     /**
-     * The first eligible project, in the run's order, that $accept takes
-     * (the caller's own checks: the verdict and the run's skipped owners),
-     * as [project, location]; null when there is none.
+     * One page of this node's description candidates, in the run's order,
+     * with their sort keys: `project_id`, `never_described` (0 never
+     * described, 1 described), `attempted` (0 never, 1 tried),
+     * `attempted_at`, `waiting_since`.
      *
-     * @param callable(Project, ProjectLocation): bool $accept
-     * @return array{0: Project, 1: ProjectLocation}|null
+     * @return list<array{project_id: string, never_described: int, attempted: int, attempted_at: ?string, waiting_since: ?string}>
      */
-    public static function firstCandidate(string $nodeId, CarbonInterface $now, callable $accept): ?array
+    public static function candidates(string $nodeId, CarbonInterface $now, int $offset): array
     {
-        for ($offset = 0; ; $offset += self::PAGE) {
-            $ids = self::candidateIds($nodeId, $now, $offset);
+        $waiting = 'case when p.description is null then l.created_at else p.description_at end';
 
-            foreach ($ids as $projectId) {
-                $project = Project::query()->where('id', $projectId)->first();
-                $row = ProjectLocation::query()
-                    ->where('node_id', $nodeId)
-                    ->where('project_id', $projectId)
-                    ->first();
-
-                if ($project === null || $row === null) {
-                    continue;
-                }
-
-                if (self::eligible($project, $row, $nodeId, $now) && $accept($project, $row)) {
-                    return [$project, $row];
-                }
-            }
-
-            if (count($ids) < self::PAGE) {
-                return null;
-            }
-        }
-    }
-
-    /**
-     * One page of this node's candidate project ids, in the run's order.
-     *
-     * @return list<string>
-     */
-    private static function candidateIds(string $nodeId, CarbonInterface $now, int $offset): array
-    {
         return DB::table('project_portfolio_locations as l')
             ->join('project_portfolio_projects as p', static function ($join): void {
                 $join->on('p.id', '=', 'l.project_id')->whereNull('p.deleted_at');
@@ -151,15 +122,26 @@ final class DescriptionNeed
                     ->orWhereNull('l.describe_attempted_at')
                     ->orWhere('l.describe_attempted_at', '<=', self::leaseStart($now));
             })
-            ->orderByRaw('CASE WHEN p.description IS NULL THEN 0 ELSE 1 END')
-            ->orderByRaw('CASE WHEN l.describe_attempted_at IS NULL THEN 0 ELSE 1 END')
+            ->selectRaw('l.project_id as project_id')
+            ->selectRaw('case when p.description is null then 0 else 1 end as never_described')
+            ->selectRaw('case when l.describe_attempted_at is null then 0 else 1 end as attempted')
+            ->selectRaw('l.describe_attempted_at as attempted_at')
+            ->selectRaw('('.$waiting.') as waiting_since')
+            ->orderByRaw('case when p.description is null then 0 else 1 end')
+            ->orderByRaw('case when l.describe_attempted_at is null then 0 else 1 end')
             ->orderBy('l.describe_attempted_at')
-            ->orderByRaw('CASE WHEN p.description IS NULL THEN l.created_at ELSE p.description_at END')
+            ->orderByRaw($waiting)
             ->orderBy('l.project_id')
             ->offset($offset)
             ->limit(self::PAGE)
-            ->pluck('l.project_id')
-            ->map(static fn ($id): string => (string) $id)
+            ->get()
+            ->map(static fn ($row): array => [
+                'project_id'      => (string) $row->project_id,
+                'never_described' => (int) $row->never_described,
+                'attempted'       => (int) $row->attempted,
+                'attempted_at'    => $row->attempted_at === null ? null : (string) $row->attempted_at,
+                'waiting_since'   => $row->waiting_since === null ? null : (string) $row->waiting_since,
+            ])
             ->all();
     }
 

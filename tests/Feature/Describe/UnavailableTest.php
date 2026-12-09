@@ -15,6 +15,7 @@ use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * Scanning is unaffected by the analysis model: with no model chosen, a
@@ -31,6 +32,7 @@ use Tests\TestCase;
  */
 class UnavailableTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -74,6 +76,7 @@ class UnavailableTest extends TestCase
         file_put_contents($dir.'/feature.txt', 'more work');
         $this->fixtures->commit($dir, 'Add the second feature');
         $this->scanAt(null, $id);
+        $this->settleNoteStartingPoints();
 
         $this->assertSame('Add the second feature', $this->projectRow($id)['git_last_commit_subject'], 'the facts update as before');
         $this->assertNull($this->locationRow($id)['error_code']);
@@ -122,6 +125,7 @@ class UnavailableTest extends TestCase
 
         file_put_contents($dir.'/README.md', "The second README.\n");
         $this->scanAt($this->start->copy()->addHours(25), $id);
+        $this->settleNoteStartingPoints();
         $server->update(['server_url' => ModelStandIn::closedPortUrl()]);
 
         $this->assertSame('queued', $this->describeAndWork());

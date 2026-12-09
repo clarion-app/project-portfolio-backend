@@ -10,6 +10,7 @@ use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ModelStandIn\ModelStandIn;
 use Tests\Support\ProjectFixtures;
 use Tests\TestCase;
+use Tests\Support\QuietNotes;
 
 /**
  * What causes a new description: only a change of the README or a
@@ -22,6 +23,7 @@ use Tests\TestCase;
  */
 class DescriptionChangeTest extends TestCase
 {
+    use QuietNotes;
     use ScanChecks;
     use DescribeJourney;
 
@@ -64,6 +66,7 @@ class DescriptionChangeTest extends TestCase
 
         // Past the once-a-day window, so only the change rule can hold it back.
         $this->scanAt($this->describedAt->copy()->addHours(25), $this->id);
+        $this->settleNoteStartingPoints();
         $this->assertSame('feature', $this->projectRow($this->id)['git_branch'], 'premise: the scan saw the branch switch');
 
         $this->assertSame('nothing', $this->describeAndWork());
@@ -81,6 +84,7 @@ class DescriptionChangeTest extends TestCase
         file_put_contents($this->dir.'/README.md', "The finch tool, now with a spectrogram view.\n");
         $later = $this->describedAt->copy()->addHours(25);
         $this->scanAt($later, $this->id);
+        $this->settleNoteStartingPoints();
         $this->assertTrue($this->shownProject($this->id)['summary_pending'], 'pending after the README change');
 
         $this->assertSame('queued', $this->describeAndWork());
@@ -101,6 +105,7 @@ class DescriptionChangeTest extends TestCase
 
         file_put_contents($this->dir.'/README.md', "The finch tool, renamed.\n");
         $this->scanAt($this->describedAt->copy()->addHours(3), $this->id);
+        $this->settleNoteStartingPoints();
 
         $this->assertSame('nothing', $this->describeAndWork(), 'not eligible yet');
         $this->assertCount(1, $this->s->requests(), 'no request within 24 hours');
