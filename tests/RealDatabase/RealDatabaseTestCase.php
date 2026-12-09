@@ -2,6 +2,7 @@
 
 namespace Tests\RealDatabase;
 
+use ClarionApp\LlmClient\LlmClientServiceProvider;
 use ClarionApp\ProjectPortfolio\ProjectPortfolioServiceProvider;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +26,11 @@ use Tests\RealDatabase\Support\ProvisionOutcome;
  *   mariadb/mysql, the database name equals the one this run generated (or
  *   was explicitly given), and the schema is empty; otherwise every test in
  *   the class fails, naming host, port and database. There is no bypass.
- * - The package's own migrations run once per class; the package tables are
- *   truncated before each test.
+ * - The migrations run once per class: llm-client's (its provider is
+ *   registered, so this package can reach llm-client's real one-shot model
+ *   path) and the package's own, both on the same verified database. The
+ *   package tables and the llm-client tables the tests write are truncated
+ *   before each test.
  * - With no Docker the tests skip, unless PROJECT_PORTFOLIO_REAL_DB_STRICT=1,
  *   which turns the skip into a failure.
  */
@@ -36,6 +40,29 @@ abstract class RealDatabaseTestCase extends BaseTestCase
     public const PORTFOLIO_TABLES = [
         'project_portfolio_projects',
         'project_portfolio_locations',
+    ];
+
+    /**
+     * The llm-client tables a one-shot model request reads or writes (the
+     * same set the fast suite declares by hand), truncated before each test.
+     */
+    public const LLM_CLIENT_TABLES = [
+        'llm_servers',
+        'language_models',
+        'llm_role_assignments',
+        'spending_ceilings',
+        'agent_runs',
+        'model_prices',
+        'usage_records',
+        'agent_run_steps',
+        'usage_summaries',
+        'agent_run_actions',
+        'agent_run_status_messages',
+        'cost_reservations',
+        'cost_summaries',
+        'task_budgets',
+        'agent_run_resume_events',
+        'agent_questions',
     ];
 
     /** The two simulated nodes (mirrors the fast-suite base). */
@@ -64,7 +91,7 @@ abstract class RealDatabaseTestCase extends BaseTestCase
 
     protected function getPackageProviders($app): array
     {
-        return [ProjectPortfolioServiceProvider::class];
+        return [LlmClientServiceProvider::class, ProjectPortfolioServiceProvider::class];
     }
 
     protected function getEnvironmentSetUp($app): void
@@ -236,7 +263,7 @@ abstract class RealDatabaseTestCase extends BaseTestCase
         }
     }
 
-    /** The package's own migrations, against the verified instance only. */
+    /** llm-client's and the package's migrations, against the verified instance only. */
     private function runMigrations(): void
     {
         $exitCode = Artisan::call('migrate', ['--force' => true]);
@@ -254,7 +281,7 @@ abstract class RealDatabaseTestCase extends BaseTestCase
     private function truncateTables(): void
     {
         DB::statement('SET FOREIGN_KEY_CHECKS = 0');
-        foreach (array_unique(array_merge(self::PORTFOLIO_TABLES, $this->seedTables)) as $table) {
+        foreach (array_unique(array_merge(self::PORTFOLIO_TABLES, self::LLM_CLIENT_TABLES, $this->seedTables)) as $table) {
             if (DB::getSchemaBuilder()->hasTable($table)) {
                 DB::table($table)->truncate();
             }

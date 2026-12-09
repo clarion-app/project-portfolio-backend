@@ -3,6 +3,7 @@
 namespace Tests;
 
 use ClarionApp\Backend\Models\User;
+use ClarionApp\LlmClient\LlmClientServiceProvider;
 use ClarionApp\ProjectPortfolio\ProjectPortfolioServiceProvider;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Orchestra\Testbench\TestCase as BaseTestCase;
+use Tests\Support\LlmClientTables;
 use Tests\Support\RecordingMultiChain;
 
 /**
@@ -19,6 +21,9 @@ use Tests\Support\RecordingMultiChain;
  * declarePortfolioTables() must stay identical, column for column, to
  * database/migrations/2026_12_08_000001_create_project_portfolio_tables.php
  * (plus the hand-declared backend local_nodes and the queue/cache tables).
+ * The llm-client tables a one-shot model request touches are declared by
+ * Support\LlmClientTables, copied column for column from llm-client's own
+ * hand-declared test schema.
  */
 abstract class TestCase extends BaseTestCase
 {
@@ -29,6 +34,7 @@ abstract class TestCase extends BaseTestCase
     protected function getPackageProviders($app): array
     {
         return [
+            LlmClientServiceProvider::class,
             ProjectPortfolioServiceProvider::class,
         ];
     }
@@ -134,6 +140,9 @@ abstract class TestCase extends BaseTestCase
         });
 
         $this->declarePortfolioTables();
+
+        // The llm-client tables a one-shot model request reads and writes.
+        LlmClientTables::declare();
     }
 
     /**

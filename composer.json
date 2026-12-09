@@ -17,6 +17,7 @@
     "require": {
         "clarion-app/eloquent-multichain-bridge": "dev-main",
         "clarion-app/backend": "dev-main",
+        "clarion-app/llm-client": "dev-main",
         "symfony/process": "^7.0",
         "ramsey/uuid": "^4.7"
     },
