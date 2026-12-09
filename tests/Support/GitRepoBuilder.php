@@ -142,6 +142,47 @@ class GitRepoBuilder
         return $this->head($dir);
     }
 
+    /**
+     * Append $commits to the current branch in one `git fast-import`
+     * process (for histories of hundreds of commits or tens of thousands
+     * of files, which one commit() per step would make slow), each with the
+     * next fixed date, then check the new head out. Each commit is
+     * [subject, files], files mapping a path to its content (added or
+     * replaced; nothing is removed). Returns the new head.
+     *
+     * @param list<array{0: string, 1: array<string, string>}> $commits
+     */
+    public function importCommits(string $dir, array $commits): string
+    {
+        $ref = $this->git($dir, ['symbolic-ref', 'HEAD']);
+        $parent = $this->head($dir);
+        $who = self::IDENTITY['GIT_COMMITTER_NAME'].' <'.self::IDENTITY['GIT_COMMITTER_EMAIL'].'>';
+
+        $stream = '';
+        foreach (array_values($commits) as $n => [$subject, $files]) {
+            $this->dates++;
+            $when = (self::FIRST_DATE + 60 * $this->dates).' +0000';
+            $stream .= "commit {$ref}\n"
+                ."author {$who} {$when}\n"
+                ."committer {$who} {$when}\n"
+                .'data '.strlen($subject)."\n{$subject}\n";
+            if ($n === 0) {
+                $stream .= "from {$parent}\n";
+            }
+            foreach ($files as $path => $content) {
+                $stream .= "M 100644 inline {$path}\n".'data '.strlen($content)."\n{$content}\n";
+            }
+            $stream .= "\n";
+        }
+
+        $import = $this->process($dir, ['fast-import', '--quiet']);
+        $import->setInput($stream);
+        $import->mustRun();
+        $this->git($dir, ['reset', '-q', '--hard', 'HEAD']);
+
+        return $this->head($dir);
+    }
+
     /** Replace the head commit with one of $subject (and the staged changes); returns the new head. */
     public function amend(string $dir, string $subject): string
     {
