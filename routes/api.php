@@ -3,9 +3,10 @@
 use ClarionApp\ProjectPortfolio\Http\Controllers\AnalysisSettingsController;
 use ClarionApp\ProjectPortfolio\Http\Controllers\ProjectController;
 use ClarionApp\ProjectPortfolio\Http\Middleware\AnswersJson;
+use ClarionApp\ProjectPortfolio\Http\Middleware\RefusesUnofferedAssistantCalls;
 use Illuminate\Support\Facades\Route;
 
-Route::group(['middleware' => [AnswersJson::class, 'auth:api'], 'prefix' => $this->routePrefix], function () {
+Route::group(['middleware' => [AnswersJson::class, 'auth:api', RefusesUnofferedAssistantCalls::class], 'prefix' => $this->routePrefix], function () {
     Route::get('projects', [ProjectController::class, 'index'])->name('projectPortfolio.projects.index');
     Route::post('projects', [ProjectController::class, 'store'])->name('projectPortfolio.projects.store');
     Route::get('projects/{id}', [ProjectController::class, 'show'])->name('projectPortfolio.projects.show');
