@@ -439,6 +439,31 @@ final class LlmClientTables
         });
     }
 
+    /**
+     * operation_search_index as llm-client's three migrations leave it
+     * (create; add type and prompt_content, method and path nullable; add
+     * coding_project_id, package_name nullable). The FULLTEXT index is left
+     * out: SQLite cannot hold one. Declared only by the tests that run the
+     * real reindex, so it is not in TABLES.
+     */
+    public static function declareOperationSearchIndex(): void
+    {
+        self::create('operation_search_index', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('type', 20)->default('operation');
+            $table->string('coding_project_id')->nullable()->index();
+            $table->string('operation_id')->unique();
+            $table->string('package_name')->nullable();
+            $table->string('summary', 500)->nullable();
+            $table->string('method', 10)->nullable();
+            $table->string('path', 1000)->nullable();
+            $table->text('searchable_text');
+            $table->json('param_schema')->nullable();
+            $table->text('prompt_content')->nullable();
+            $table->timestamps();
+        });
+    }
+
     private static function create(string $name, \Closure $columns): void
     {
         Schema::create($name, $columns);

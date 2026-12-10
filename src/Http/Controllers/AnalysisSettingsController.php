@@ -29,6 +29,8 @@ class AnalysisSettingsController
     ) {}
 
     /**
+     * Show this node's analysis model setting for the owner.
+     *
      * Show this node's analysis model setting, the servers and models to choose from, and the limits.
      */
     public function show(): JsonResponse
@@ -37,6 +39,8 @@ class AnalysisSettingsController
     }
 
     /**
+     * Choose the model server and model that write project descriptions and change notes on this node.
+     *
      * Choose this node's analysis model server and model.
      */
     public function update(AnalysisModelRequest $request): JsonResponse
@@ -52,6 +56,8 @@ class AnalysisSettingsController
     }
 
     /**
+     * Clear this node's analysis model setting for the owner.
+     *
      * Clear this node's analysis model setting.
      */
     public function clear(): JsonResponse
@@ -67,6 +73,8 @@ class AnalysisSettingsController
     }
 
     /**
+     * Start a test of the chosen analysis model.
+     *
      * Test a server and model with one small request containing no project material.
      */
     public function test(AnalysisModelRequest $request): JsonResponse
@@ -100,6 +108,8 @@ class AnalysisSettingsController
     }
 
     /**
+     * Show the result of the latest analysis model test.
+     *
      * Show the signed-in user's latest test on this node.
      */
     public function testResult(Request $request): JsonResponse

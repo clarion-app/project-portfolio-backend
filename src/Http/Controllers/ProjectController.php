@@ -31,6 +31,8 @@ use Illuminate\Http\Request;
 class ProjectController
 {
     /**
+     * List the owner's projects with the facts stored for each: last change time, branch, uncommitted work, languages, activity state (active, quiet or dormant), short description and latest change note, and whether it is paused, missing or waiting for its summary.
+     *
      * GET /projects — all of the user's live projects, ordered by
      * last_change_at desc, with meta (node_id, adding_enabled,
      * analysis_model).
@@ -55,6 +57,8 @@ class ProjectController
     }
 
     /**
+     * Add a directory on this node to the owner's portfolio and queue its first check.
+     *
      * POST /projects — resolve the path, refuse with the fixed sentence, or
      * create the record and the location (due now) and queue a check.
      */
@@ -77,6 +81,8 @@ class ProjectController
     }
 
     /**
+     * Show one of the owner's projects by id with the facts stored for it: last change time, branch, uncommitted work, languages, activity state (active, quiet or dormant), short description and latest change note, and whether it is paused, missing or waiting for its summary.
+     *
      * GET /projects/{id} — the resource.
      */
     public function show(Request $request, string $id): JsonResponse
@@ -85,6 +91,8 @@ class ProjectController
     }
 
     /**
+     * Rename one of the owner's projects.
+     *
      * PATCH /projects/{id} — rename (a bridged field; works whether or not
      * this node holds the project).
      */
@@ -97,6 +105,8 @@ class ProjectController
     }
 
     /**
+     * Scan one project the owner already added, by id, now instead of waiting for its schedule, so its stored facts are refreshed; it only checks the existing project and does not add, move, pull, pause or otherwise change it.
+     *
      * POST /projects/{id}/check — check now (202, the check queued).
      * Refused 409 not_on_this_node / needs_re_add / paused.
      */
@@ -113,6 +123,8 @@ class ProjectController
     }
 
     /**
+     * Pause the scheduled checks of one of the owner's projects on this node.
+     *
      * POST /projects/{id}/pause — pause (200, idempotent). Refused 409
      * not_on_this_node / needs_re_add.
      */
@@ -129,6 +141,8 @@ class ProjectController
     }
 
     /**
+     * Resume the scheduled checks of a paused project on this node and queue a check.
+     *
      * POST /projects/{id}/resume — resume (202, the check queued;
      * idempotent). Refused 409 not_on_this_node / needs_re_add.
      */
@@ -145,6 +159,8 @@ class ProjectController
     }
 
     /**
+     * Switch pulling of git updates on or off for one project on this node.
+     *
      * PUT /projects/{id}/pulling — the per-project pull switch on this node
      * (200, idempotent). Refused 409 not_on_this_node / needs_re_add,
      * pulling_off_node and not_git.
@@ -162,6 +178,8 @@ class ProjectController
     }
 
     /**
+     * Pull git updates for one project now, when its branch can fast-forward.
+     *
      * POST /projects/{id}/pull — Pull now (202, queued, or the pull already
      * queued or running). Refused 409 not_on_this_node / needs_re_add,
      * pulling_off_node, pulling_off, paused, missing and not_git.
@@ -179,6 +197,8 @@ class ProjectController
     }
 
     /**
+     * Remove one of the owner's projects from the portfolio.
+     *
      * DELETE /projects/{id} — remove (204): this node's location row
      * deleted and the record soft-deleted, in one transaction. Allowed on
      * any node.
@@ -192,6 +212,8 @@ class ProjectController
     }
 
     /**
+     * Move one of the owner's projects to this node, or point it at another directory on this node.
+     *
      * POST /projects/{id}/move — move the project to this node, or point it
      * at another directory on this node. The add order: the
      * request rule (invalid), the node id, the owner-scoped lookup (404),
@@ -224,6 +246,8 @@ class ProjectController
     }
 
     /**
+     * List one project's change notes by id, newest first: dated plain-language notes describing the changes made to the project over each period; pass before to read older notes.
+     *
      * GET /projects/{id}/change-notes — the project's change notes, newest
      * first, 20 per page; `before` is the cursor of the next page. A cursor
      * this endpoint did not give is refused (422). Read-only.
