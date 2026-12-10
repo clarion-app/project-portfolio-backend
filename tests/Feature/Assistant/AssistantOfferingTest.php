@@ -209,6 +209,47 @@ class AssistantOfferingTest extends TestCase
         $this->assertTrue(fnmatch('/api/clarion-app/project-portfolio*', '/api'.self::PACKAGE_PATH.$path), "the api-prefixed pattern matches {$id}");
         $this->assertTrue(fnmatch('/clarion-app/project-portfolio*', self::PACKAGE_PATH.$path), "the bare pattern matches {$id}");
     }
+
+    /** @return array<string, array{0: string, 1: string, 2: string}> operationId, method, path */
+    public static function pullOperations(): array
+    {
+        return [
+            'pulling' => ['projectPortfolio.projects.pulling', 'PUT', '/projects/{id}/pulling'],
+            'pull'    => ['projectPortfolio.projects.pull', 'POST', '/projects/{id}/pull'],
+        ];
+    }
+
+    /**
+     * The pull switch and Pull now are named explicitly, are in the
+     * document without a summary, nothing is offered, and both denylist
+     * patterns match both paths, so a later widening of the offering
+     * cannot expose them unnoticed.
+     */
+    #[DataProvider('pullOperations')]
+    #[Test]
+    public function each_pull_operation_is_named_without_a_summary_and_matches_the_denylist(string $id, string $method, string $path): void
+    {
+        $this->useBootOrder(self::NODE_ORDER);
+
+        $found = null;
+        foreach ($this->projectPortfolioOperations() as $operation) {
+            if ($operation['operationId'] === $id) {
+                $found = $operation;
+            }
+        }
+
+        $this->assertNotNull($found, "{$id} is in the generated document");
+        $this->assertSame(self::PACKAGE_PATH.$path, $found['path'], "{$id} path");
+        $this->assertSame($method, $found['method'], "{$id} method");
+        $this->assertNull($found['summary'], "{$id} has no summary (hidden from the assistant)");
+        $this->assertSame([], AssistantOffering::ALLOWED, 'nothing is offered to the assistant');
+
+        $denylist = config('llm-client.api_denylist');
+        $this->assertContains('/clarion-app/project-portfolio*', $denylist, 'the bare package pattern');
+        $this->assertContains('/api/clarion-app/project-portfolio*', $denylist, 'the api-prefixed package pattern');
+        $this->assertTrue(fnmatch('/api/clarion-app/project-portfolio*', '/api'.self::PACKAGE_PATH.$path), "the api-prefixed pattern matches {$id}");
+        $this->assertTrue(fnmatch('/clarion-app/project-portfolio*', self::PACKAGE_PATH.$path), "the bare pattern matches {$id}");
+    }
 }
 
 /** A controller the test registers; its docblock summary would be offered

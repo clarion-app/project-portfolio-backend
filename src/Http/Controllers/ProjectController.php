@@ -6,6 +6,7 @@ use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
 use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\MoveProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
+use ClarionApp\ProjectPortfolio\Http\Requests\SetPullingRequest;
 use ClarionApp\ProjectPortfolio\Http\Resources\ChangeNoteResource;
 use ClarionApp\ProjectPortfolio\Http\Resources\ProjectResource;
 use ClarionApp\ProjectPortfolio\Models\Project;
@@ -24,7 +25,7 @@ use Illuminate\Http\Request;
 
 /**
  * The project endpoints: list, add, show, rename, check now, pause, resume,
- * remove, move and the change notes. Every lookup is owner-scoped (another
+ * the pull switch, Pull now, remove, move and the change notes. Every lookup is owner-scoped (another
  * user's project, a trashed one and an unknown id answer 404 identically).
  */
 class ProjectController
@@ -136,6 +137,40 @@ class ProjectController
         $project = $this->find($request, $id);
         try {
             ProjectActions::resume($project);
+        } catch (ActionRefusal $e) {
+            return self::conflict($e->reason);
+        }
+
+        return response()->json(new ProjectResource($project), 202);
+    }
+
+    /**
+     * PUT /projects/{id}/pulling — the per-project pull switch on this node
+     * (200, idempotent). Refused 409 not_on_this_node / needs_re_add,
+     * pulling_off_node and not_git.
+     */
+    public function pulling(SetPullingRequest $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        try {
+            ProjectActions::setPulling($project, $request->boolean('enabled'));
+        } catch (ActionRefusal $e) {
+            return self::conflict($e->reason);
+        }
+
+        return response()->json(new ProjectResource($project));
+    }
+
+    /**
+     * POST /projects/{id}/pull — Pull now (202, queued, or the pull already
+     * queued or running). Refused 409 not_on_this_node / needs_re_add,
+     * pulling_off_node, pulling_off, paused, missing and not_git.
+     */
+    public function pull(Request $request, string $id): JsonResponse
+    {
+        $project = $this->find($request, $id);
+        try {
+            ProjectActions::pullNow($project);
         } catch (ActionRefusal $e) {
             return self::conflict($e->reason);
         }

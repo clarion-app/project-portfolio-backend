@@ -5,6 +5,8 @@ namespace ClarionApp\ProjectPortfolio\Portfolio;
 use ClarionApp\ProjectPortfolio\Jobs\CheckProjectJob;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Pull\PullDispatcher;
+use ClarionApp\ProjectPortfolio\Pull\PullSettings;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Support\Facades\DB;
 
@@ -67,6 +69,68 @@ final class ProjectActions
         $project->paused = false;
         $project->save();
         self::dueNow($project);
+    }
+
+    /**
+     * The per-project pull switch on this node (idempotent). Refused 409
+     * not_on_this_node / needs_re_add, pulling_off_node (the node switch is
+     * off) and not_git. One UPDATE of the location row; switching off also
+     * clears a pending Pull now request, so a request that lost its claim
+     * never acts after the switch is turned on again. Switching on queues
+     * nothing: the sweep takes the project when it is due.
+     */
+    public static function setPulling(Project $project, bool $enabled): void
+    {
+        $row = self::holdingRow($project);
+
+        if (! PullSettings::nodeEnabled()) {
+            throw new ActionRefusal('pulling_off_node');
+        }
+        if ($project->kind !== 'git') {
+            throw new ActionRefusal('not_git');
+        }
+
+        $values = ['pull_enabled' => $enabled];
+        if (! $enabled) {
+            $values['pull_requested_at'] = null;
+        }
+
+        DB::table('project_portfolio_locations')
+            ->where('node_id', $row->node_id)
+            ->where('project_id', $row->project_id)
+            ->update($values);
+    }
+
+    /**
+     * Pull now. Refused 409 not_on_this_node / needs_re_add,
+     * pulling_off_node, pulling_off, paused, missing and not_git, in that
+     * order. Otherwise the request is queued through
+     * PullDispatcher::requestNow(), which adds nothing while a pull is
+     * already queued or running.
+     */
+    public static function pullNow(Project $project): void
+    {
+        $row = self::holdingRow($project);
+
+        if (! PullSettings::nodeEnabled()) {
+            throw new ActionRefusal('pulling_off_node');
+        }
+        if (! (bool) $row->pull_enabled) {
+            throw new ActionRefusal('pulling_off');
+        }
+        if ($project->paused) {
+            throw new ActionRefusal('paused');
+        }
+        if ($project->missing) {
+            throw new ActionRefusal('missing');
+        }
+        if ($project->kind !== 'git') {
+            throw new ActionRefusal('not_git');
+        }
+
+        if (PullDispatcher::requestNow($row->node_id, $row->project_id) === PullDispatcher::OFF) {
+            throw new ActionRefusal('pulling_off');
+        }
     }
 
     /**

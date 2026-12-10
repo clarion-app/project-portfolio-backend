@@ -13,6 +13,8 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api'], 'prefix' => $thi
     Route::post('projects/{id}/check', [ProjectController::class, 'check'])->name('projectPortfolio.projects.check');
     Route::post('projects/{id}/pause', [ProjectController::class, 'pause'])->name('projectPortfolio.projects.pause');
     Route::post('projects/{id}/resume', [ProjectController::class, 'resume'])->name('projectPortfolio.projects.resume');
+    Route::put('projects/{id}/pulling', [ProjectController::class, 'pulling'])->name('projectPortfolio.projects.pulling');
+    Route::post('projects/{id}/pull', [ProjectController::class, 'pull'])->name('projectPortfolio.projects.pull');
     Route::delete('projects/{id}', [ProjectController::class, 'destroy'])->name('projectPortfolio.projects.remove');
     Route::post('projects/{id}/move', [ProjectController::class, 'move'])->name('projectPortfolio.projects.move');
     Route::get('projects/{id}/change-notes', [ProjectController::class, 'changeNotes'])->name('projectPortfolio.projects.changeNotes');

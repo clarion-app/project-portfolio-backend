@@ -202,7 +202,13 @@ class PullFailureTextTest extends TestCase
         $this->assertNoSecretIn($message, 'the stored message');
         $this->assertStringNotContainsString('?', $message, 'no query string in the stored message');
         $this->assertNoSecretIn(json_encode($pull), 'the pull columns');
-        $this->assertNoSecretIn(json_encode($this->shownProject($projectId)), 'the Project resource');
+        $shown = $this->shownProject($projectId);
+        $this->assertNoSecretIn(json_encode($shown), 'the Project resource');
+        $this->assertArrayHasKey('pull', $shown, 'the Project resource has a pull key');
+        $this->assertSame($pull['pull_result'], $shown['pull']['result']['code'] ?? null, 'the resource shows the stored result');
+        $this->assertSame($message, $shown['pull']['result']['message'], 'the resource shows the stored message');
+        $this->assertNoSecretIn($shown['pull']['result']['message'], 'the resource\'s pull.result.message');
+        $this->assertNoSecretIn((string) $shown['pull']['state_message'], 'the resource\'s pull.state_message');
         foreach ($this->logged as $line) {
             $this->assertNoSecretIn($line, 'a log line');
         }

@@ -11,6 +11,7 @@ use ClarionApp\ProjectPortfolio\Portfolio\ActivityState;
 use ClarionApp\ProjectPortfolio\Portfolio\AtRisk;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
+use ClarionApp\ProjectPortfolio\Pull\PullState;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use ClarionApp\ProjectPortfolio\Support\NodeNames;
 use Illuminate\Http\Request;
@@ -33,6 +34,7 @@ class ProjectResource extends JsonResource
             : null;
 
         [$heldHere, $nodeId, $needsReAdd] = self::holding($project, $row, $thisNode);
+        $heldRow = ($heldHere && $row !== null) ? $row : null;
         $latestNote = ChangeNotes::latestOf($request, $project);
         $summary = SummaryState::of(
             $project,
@@ -54,7 +56,7 @@ class ProjectResource extends JsonResource
             'missing'          => (bool) $project->missing,
             'first_seen_at'    => self::time($project->first_seen_at),
             'last_change_at'   => self::time($project->last_change_at),
-            'git'              => $project->kind === 'git' ? self::git($project) : null,
+            'git'              => $project->kind === 'git' ? self::git($project, $heldRow) : null,
             'plain'            => $project->kind === 'plain' ? ['newest_mtime' => self::time($project->plain_newest_mtime)] : null,
             'file_count'       => $project->file_count,
             'file_count_capped' => (bool) $project->file_count_capped,
@@ -67,6 +69,7 @@ class ProjectResource extends JsonResource
             'latest_change_note' => $latestNote === null ? null : ChangeNoteResource::shape($latestNote),
             'summary_pending'  => $summary['pending'],
             'summary_pending_reason' => $summary['reason'],
+            'pull'             => PullState::of($project, $heldRow, now()),
         ];
     }
 
@@ -129,9 +132,21 @@ class ProjectResource extends JsonResource
         ];
     }
 
-    /** @return array<string, mixed> */
-    private static function git(Project $project): array
+    /**
+     * The shared git facts. `diverged` is ahead and behind both above 0 in
+     * the shared figures; on the holding node it is also true when the
+     * last pull found the branch diverged (the shared figures may not have
+     * caught up yet). Other nodes go by the shared figures only.
+     *
+     * @return array<string, mixed>
+     */
+    private static function git(Project $project, ?ProjectLocation $heldRow): array
     {
+        $diverged = (int) $project->git_ahead > 0 && (int) $project->git_behind > 0;
+        if (! $diverged && $heldRow !== null && $heldRow->pull_result === 'diverged') {
+            $diverged = true;
+        }
+
         return [
             'branch'              => $project->git_branch,
             'detached'            => (bool) $project->git_detached,
@@ -144,6 +159,7 @@ class ProjectResource extends JsonResource
             'last_commit_subject' => $project->git_last_commit_subject,
             'commits_7d'          => $project->git_commits_7d,
             'commits_30d'         => $project->git_commits_30d,
+            'diverged'            => $diverged,
         ];
     }
 

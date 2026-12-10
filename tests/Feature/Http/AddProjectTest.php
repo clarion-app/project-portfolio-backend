@@ -24,6 +24,7 @@ class AddProjectTest extends TestCase
         'last_change_at', 'git', 'plain', 'file_count', 'file_count_capped',
         'node_id', 'node_name', 'held_here', 'needs_re_add', 'location',
         'description', 'latest_change_note', 'summary_pending', 'summary_pending_reason',
+        'pull',
     ];
 
     private ProjectFixtures $fixtures;

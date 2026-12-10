@@ -15,6 +15,10 @@ class ActionRefusal extends \Exception
         'paused'           => 'This project is paused. Resume it to check it.',
         'needs_re_add'     => "This node no longer has this project's directory on record. Add the same path again to resume checking.",
         'already_held_here' => 'This project is already held by this node at that directory.',
+        'pulling_off_node' => 'Pulling is turned off on this node by its configuration.',
+        'pulling_off'      => 'Pulling is switched off for this project on this node. Switch it on to pull.',
+        'missing'          => "This project's directory is missing on this node, so it cannot be pulled.",
+        'not_git'          => 'Only git repositories can be pulled.',
     ];
 
     public function __construct(

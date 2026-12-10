@@ -334,6 +334,89 @@ trait PullJourney
         return $state;
     }
 
+    /**
+     * Run $action once, inside the next pull of the project in $dir, once
+     * its fetch has started (the `git-slow-fetch` wrapper, set up by the
+     * caller with $builder->slowFetch($dir, …), logged the start): just
+     * before the first query the pull makes after that, outside a
+     * transaction. That query is the pull's own gate read before the
+     * update, so whatever $action changes is what the gate sees. The fast
+     * suite's in-memory database cannot be reached from the fetch's own
+     * process, so this is the nearest point to "while the fetch runs".
+     *
+     * Returns the same state object as duringThePull().
+     */
+    protected function afterTheFetchStarts(PullRepoBuilder $builder, string $dir, callable $action): \stdClass
+    {
+        $state = new \stdClass();
+        $state->armed = true;
+        $state->busy = false;
+        $state->ran = false;
+        $state->error = null;
+
+        DB::connection()->beforeExecuting(static function () use ($state, $builder, $dir, $action): void {
+            if (! $state->armed || $state->busy || DB::transactionLevel() > 0) {
+                return;
+            }
+            if ($builder->slowFetchLog($dir) === []) {
+                return;
+            }
+            $state->busy = true;
+            $state->armed = false;
+            try {
+                $action();
+            } catch (\Throwable $e) {
+                $state->error = $e::class.': '.$e->getMessage();
+            }
+            $state->ran = true;
+            $state->busy = false;
+        });
+
+        return $state;
+    }
+
+    /** The user who owns $projectId. */
+    protected function ownerOf(string $projectId): User
+    {
+        $owner = User::find(DB::table('project_portfolio_projects')->where('id', $projectId)->value('user_id'));
+        $this->assertNotNull($owner, 'the owner exists');
+
+        return $owner;
+    }
+
+    /** PUT /projects/{id}/pulling as the owner (or $as), unchecked. */
+    protected function putPulling(string $projectId, mixed $enabled, ?User $as = null): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($as ?? $this->ownerOf($projectId))
+            ->putJson($this->api('/projects/'.$projectId.'/pulling'), ['enabled' => $enabled]);
+    }
+
+    /** POST /projects/{id}/pull (Pull now) as the owner (or $as), unchecked. */
+    protected function postPullNow(string $projectId, ?User $as = null): \Illuminate\Testing\TestResponse
+    {
+        return $this->actingAs($as ?? $this->ownerOf($projectId))
+            ->postJson($this->api('/projects/'.$projectId.'/pull'));
+    }
+
+    /** PUT /projects/{id}/pulling as the owner, which must answer 200 with the switch as asked. */
+    protected function switchPulling(string $projectId, bool $enabled): array
+    {
+        $response = $this->putPulling($projectId, $enabled);
+        $response->assertStatus(200);
+        $this->assertSame($enabled, $response->json('pull.enabled'), 'the resource shows the switch as set');
+
+        return $response->json();
+    }
+
+    /** The jobs waiting on the database queue that are pull jobs. */
+    protected function queuedPullJobs(): int
+    {
+        return count(array_filter(
+            $this->queuedJobPayloads(),
+            static fn (array $payload): bool => str_ends_with((string) ($payload['displayName'] ?? ''), 'PullProjectJob'),
+        ));
+    }
+
     /** The action given to duringThePull() ran, and threw nothing. */
     protected function assertRanDuringThePull(\stdClass $state): void
     {
