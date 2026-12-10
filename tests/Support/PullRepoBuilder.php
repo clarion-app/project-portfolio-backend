@@ -890,16 +890,18 @@ final class PullRepoBuilder
     /**
      * git-act-on: at the first call in $dir of $trigger (with an argument
      * starting with $required, when given), perform $action ('commit',
-     * 'write', 'add', 'lock', 'chmod') on $path with $value ('write': the
-     * bytes; 'commit': the subject; 'chmod': the mode). Returns the wrapper.
+     * 'write', 'add', 'stage', 'lock', 'chmod') on $path with $value
+     * ('write' and 'stage': the bytes, 'stage' then adds the path to the
+     * index; 'commit': the subject; 'chmod': the mode). Returns the wrapper.
      */
     public function actOn(string $dir, string $trigger, string $action, string $path = '', string $value = '', string $required = ''): string
     {
         $control = $this->controlPath('git-act-on', $dir);
         @unlink($control.'.done');
-        $line = $action === 'write' ? '' : $value;
+        $bytes = in_array($action, ['write', 'stage'], true);
+        $line = $bytes ? '' : $value;
         file_put_contents($control, implode("\n", [$trigger, $required, $action, $path, $line])."\n");
-        if ($action === 'write') {
+        if ($bytes) {
             file_put_contents($control.'.bytes', $value);
         }
         $this->controlFiles[] = $control.'.done';
@@ -986,6 +988,15 @@ final class PullRepoBuilder
             @unlink($file);
         }
         $this->controlFiles = [];
+        // A pull reads the account's helpers with git started in a fresh
+        // temporary directory; with `git-logging` as the git program that
+        // read logs under a name derived from that directory. Such logs
+        // name this run root (the account home lies inside it).
+        foreach (glob('/tmp/pp-git-logging-*.log') ?: [] as $log) {
+            if (str_contains((string) @file_get_contents($log, false, null, 0, 4096), $this->root().'/')) {
+                @unlink($log);
+            }
+        }
         $this->builder->cleanup();
     }
 

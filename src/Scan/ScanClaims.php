@@ -18,7 +18,8 @@ final class ScanClaims
 {
     /**
      * Win the claim for this node's row of the project. Returns the token
-     * when won, null when the claim is held by an unexpired other.
+     * when won, null when the claim is held by an unexpired other or a
+     * pull holds the row's pull lease (a check never runs beside a pull).
      */
     public static function claim(string $nodeId, string $projectId): ?string
     {
@@ -29,6 +30,7 @@ final class ScanClaims
             ->where('node_id', $nodeId)
             ->where('project_id', $projectId)
             ->where(fn ($q) => $q->whereNull('claimed_until')->orWhere('claimed_until', '<', now()))
+            ->where(fn ($q) => $q->whereNull('pull_until')->orWhere('pull_until', '<', now()))
             ->update([
                 'claim_token' => $token,
                 'claimed_until' => $until,

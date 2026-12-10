@@ -170,7 +170,8 @@ final class PullRunner
             $args[] = '--git-dir='.$repo->gitDir;
             $args[] = '--work-tree='.$path;
         }
-        foreach (array_merge(self::COMMON_OVERRIDES, $command->overrides()) as $override) {
+        $overrides = $command->carriesOverrides() ? array_merge(self::COMMON_OVERRIDES, $command->overrides()) : $command->overrides();
+        foreach ($overrides as $override) {
             $args[] = '-c';
             $args[] = $override;
         }

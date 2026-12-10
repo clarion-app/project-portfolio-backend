@@ -73,7 +73,7 @@ class PullCommandsAllowlistTest extends TestCase
     ];
 
     private const FETCH_ARGS = [
-        'fetch', '--quiet', '--no-tags', '--refmap=', '--no-prune', '--no-prune-tags',
+        'fetch', '--porcelain', '--verbose', '--no-tags', '--refmap=', '--no-prune', '--no-prune-tags',
         '--no-recurse-submodules', '--no-write-fetch-head', '--no-auto-gc', '--no-auto-maintenance',
         '--no-write-commit-graph', '--upload-pack=git-upload-pack',
         'origin', '+refs/heads/main:refs/remotes/origin/main',

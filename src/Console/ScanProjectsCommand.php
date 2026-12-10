@@ -145,8 +145,9 @@ class ScanProjectsCommand extends Command
     /**
      * SCAN step 3: the due candidates, read in batches of 20 so two runs
      * interleave instead of colliding. This node's locations that are
-     * due, whose claim is free or expired, joined to a live, not-paused
-     * project; ordered by `next_check_at` then `project_id`.
+     * due, whose claim is free or expired and that no pull holds, joined to
+     * a live, not-paused project; ordered by `next_check_at` then
+     * `project_id`.
      *
      * @return list<string>
      */
@@ -162,6 +163,10 @@ class ScanProjectsCommand extends Command
             ->where(static function ($q): void {
                 $q->whereNull('project_portfolio_locations.claimed_until')
                     ->orWhere('project_portfolio_locations.claimed_until', '<', now());
+            })
+            ->where(static function ($q): void {
+                $q->whereNull('project_portfolio_locations.pull_until')
+                    ->orWhere('project_portfolio_locations.pull_until', '<', now());
             })
             ->where('project_portfolio_projects.paused', false)
             ->orderBy('project_portfolio_locations.next_check_at')

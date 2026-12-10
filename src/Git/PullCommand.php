@@ -150,7 +150,16 @@ final class PullCommand
         return new self('get-url', 'ls-remote', ['--get-url', $remote]);
     }
 
-    /** The fetch of one remote branch into its tracking ref, by remote name. */
+    /**
+     * The fetch of one remote branch into its tracking ref, by remote name.
+     *
+     * `--porcelain --verbose` prints one line for the tracking ref on
+     * standard output (flag, old oid, new oid, ref), `=` when it did not
+     * move; git prints none for a ref it rejected (a fetch into a shallow
+     * clone that would need new shallow roots exits 0 that way). `--quiet`
+     * would suppress those lines, so it is not used; `--porcelain` also
+     * drops the human-readable "From <address>" header.
+     */
     public static function fetch(string $remote, string $remoteRef, string $trackingRef): self
     {
         self::assertRemote($remote);
@@ -158,7 +167,7 @@ final class PullCommand
         self::assertRef($trackingRef, 'refs/remotes/');
 
         return new self('fetch', 'fetch', [
-            '--quiet', '--no-tags', '--refmap=', '--no-prune', '--no-prune-tags',
+            '--porcelain', '--verbose', '--no-tags', '--refmap=', '--no-prune', '--no-prune-tags',
             '--no-recurse-submodules', '--no-write-fetch-head', '--no-auto-gc', '--no-auto-maintenance',
             '--no-write-commit-graph', '--upload-pack=git-upload-pack',
             $remote, '+'.$remoteRef.':'.$trackingRef,
@@ -301,6 +310,17 @@ final class PullCommand
     public function writes(): bool
     {
         return in_array($this->kind, self::WRITING, true);
+    }
+
+    /**
+     * Whether the runner's `-c` values are given to this call. Not to the
+     * program-key audit: it must list the repository's own settings only,
+     * and those values name `http.*` and `transfer.*` keys themselves
+     * (`git config` starts no program, so nothing is left unneutralised).
+     */
+    public function carriesOverrides(): bool
+    {
+        return $this->kind !== 'audit';
     }
 
     /** The detection runs before the repository is known: no `--git-dir`/`--work-tree`. */

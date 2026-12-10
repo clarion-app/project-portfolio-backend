@@ -414,6 +414,12 @@ class PullSupportSelfTest extends TestCase
         $this->runCommand([$wrapper, 'status'], $add);
         $this->assertStringContainsString('M  README.md', $this->git($add, ['status', '--porcelain=v1']), 'staged');
 
+        $stage = $this->repos->builder()->repo('act-stage');
+        $this->repos->actOn($stage, 'status', 'stage', 'README.md', "staged by the user\n");
+        $this->runCommand([$wrapper, 'status'], $stage);
+        $this->assertSame("staged by the user\n", file_get_contents($stage.'/README.md'));
+        $this->assertStringContainsString('M  README.md', $this->git($stage, ['status', '--porcelain=v1']), 'written and staged');
+
         $lock = $this->repos->builder()->repo('act-lock');
         $this->repos->actOn($lock, 'status', 'lock');
         $this->runCommand([$wrapper, 'status'], $lock);

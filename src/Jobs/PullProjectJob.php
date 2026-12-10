@@ -2,24 +2,46 @@
 
 namespace ClarionApp\ProjectPortfolio\Jobs;
 
+use ClarionApp\ProjectPortfolio\Pull\PullClaims;
+use ClarionApp\ProjectPortfolio\Pull\Puller;
+use ClarionApp\ProjectPortfolio\Pull\PullGates;
+use ClarionApp\ProjectPortfolio\Pull\PullOutcome;
+use ClarionApp\ProjectPortfolio\Pull\PullResultWriter;
 use ClarionApp\ProjectPortfolio\Pull\PullSettings;
+use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 
 /**
- * One pull of one project on this node.
+ * One pull of one project on this node, queued only by `PullDispatcher`.
  *
- * Placeholder: it does nothing yet.
+ * It consumes its token with the pull claim (one conditional UPDATE). A
+ * claim that does not win clears the token if it is still this job's (the
+ * project was busy: the sweep queues it again) and otherwise does nothing
+ * (a repeated delivery). After the claim: the database gates, then, while
+ * an earlier update is marked interrupted, the consistency check alone
+ * (no fetch), then the pull, then its one result write.
+ *
+ * A failure is logged by its class name only and recorded: `pull_failed`
+ * before the update began, and what the consistency check finds after.
+ * Not retried; the job's own timeout lies above the worst case of one pull.
+ * It reads and writes no ambient context.
  */
 class PullProjectJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    /** A pull is not retried; the next interval (or Pull now) tries again. */
+    public int $tries = 1;
+
     /** The worker's own kill: pull_seconds + 30, above the worst case of one pull. */
     public $timeout;
+
+    public bool $failOnTimeout = true;
 
     public function __construct(
         public string $nodeId,
@@ -31,5 +53,50 @@ class PullProjectJob implements ShouldQueue
 
     public function handle(): void
     {
+        if (NodeIdentity::current() !== $this->nodeId) {
+            return;
+        }
+
+        $attempt = PullClaims::claim($this->nodeId, $this->projectId, $this->token);
+        if ($attempt === null) {
+            PullClaims::clearToken($this->nodeId, $this->projectId, $this->token);
+
+            return;
+        }
+
+        $puller = null;
+        try {
+            [$gate, $row] = PullGates::check($this->nodeId, $this->projectId, $attempt);
+            if ($gate === PullGates::RELEASE) {
+                PullClaims::release($this->nodeId, $this->projectId, $attempt);
+
+                return;
+            }
+            if ($gate === PullGates::STOPPED) {
+                $outcome = PullOutcome::of('stopped');
+            } else {
+                $puller = new Puller($this->nodeId, $this->projectId, $attempt, $row);
+                $outcome = $row->pull_interrupted_at !== null ? $puller->checkInterrupted() : null;
+                $outcome ??= $puller->pull();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('project-portfolio: a pull failed', ['exception' => $e::class]);
+
+            $outcome = $puller !== null && $puller->phase() === Puller::UPDATING
+                ? $this->afterFailure($puller)
+                : PullOutcome::of('pull_failed');
+        }
+
+        PullResultWriter::write($this->nodeId, $this->projectId, $attempt, $outcome);
+    }
+
+    /** What the consistency check finds after a failure once the update began; interrupted when it cannot tell. */
+    private function afterFailure(Puller $puller): PullOutcome
+    {
+        try {
+            return $puller->afterFailure();
+        } catch (\Throwable) {
+            return PullOutcome::interrupted(null, null);
+        }
     }
 }

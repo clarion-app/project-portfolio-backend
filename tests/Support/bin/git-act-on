@@ -13,6 +13,8 @@
 #           (real git, hooks off, fixed identity and date)
 #   write   the bytes of the control file's `.bytes` file written to path
 #   add     `git add -- path` (real git, hooks off)
+#   stage   the `.bytes` written to path, then `git add -- path` (a change
+#           made and staged at the same step)
 #   lock    an empty index.lock created in the git dir
 #   chmod   `chmod <argument> path`
 H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
@@ -64,6 +66,12 @@ if [ -f "$CONTROL" ] && [ ! -e "${CONTROL}.done" ]; then
         ;;
       write)
         cat "${CONTROL}.bytes" > "$WT/$TARGET"
+        ;;
+      stage)
+        cat "${CONTROL}.bytes" > "$WT/$TARGET"
+        GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+          "$REAL" --git-dir="$GITDIR" --work-tree="$WT" -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            add -- "$TARGET" >/dev/null 2>&1
         ;;
       add)
         GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
