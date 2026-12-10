@@ -362,6 +362,35 @@ class PullSupportSelfTest extends TestCase
     }
 
     #[Test]
+    public function git_timed_logs_every_process_says_whose_it_is_and_delays_only_the_chosen_subcommands(): void
+    {
+        $remote = $this->repos->bareRemote();
+        $dir = $this->repos->clone($remote);
+        $wrapper = $this->repos->timed($dir, 2, ['status']);
+        $this->assertSame($wrapper, config('project-portfolio.git_binary'));
+
+        $start = microtime(true);
+        $this->assertSame(0, $this->runCommand([$wrapper, 'rev-parse', 'HEAD'], $dir)->getExitCode());
+        $this->assertLessThan(1.5, microtime(true) - $start, 'rev-parse is not delayed');
+
+        $start = microtime(true);
+        $this->assertSame(0, $this->runCommand([$wrapper, '-c', 'safe.directory='.$dir, 'status', '--porcelain'], $dir)->getExitCode());
+        $this->assertGreaterThanOrEqual(2.0, microtime(true) - $start, 'status waits');
+
+        $failed = $this->runCommand([$wrapper, 'rev-parse', '--verify', '--quiet', 'refs/heads/no-such-branch'], $dir);
+        $this->assertSame(1, $failed->getExitCode(), 'git\'s own exit status is kept');
+
+        $log = $this->repos->timedLog($dir);
+        $this->assertSame([['pull', 'rev-parse'], ['scan', 'status'], ['pull', 'rev-parse']], array_map(static fn (array $p): array => [$p['who'], $p['sub']], $log));
+        foreach ($log as $process) {
+            $this->assertNotNull($process['end'], 'every process\'s end is logged');
+            $this->assertGreaterThanOrEqual($process['start'], $process['end']);
+        }
+        $this->assertGreaterThanOrEqual(2.0, $log[1]['end'] - $log[1]['start'], 'the delay lies between start and end');
+        $this->assertLessThanOrEqual($log[1]['start'], $log[0]['end'], 'processes are in start order');
+    }
+
+    #[Test]
     public function git_trace2_records_the_housekeeping_children_git_starts(): void
     {
         // Plain git with the repository's `gc.auto=1`: the merge starts

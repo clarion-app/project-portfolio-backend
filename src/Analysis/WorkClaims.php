@@ -13,6 +13,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Notes\NoteClaim;
 use ClarionApp\ProjectPortfolio\Notes\NoteNeed;
 use ClarionApp\ProjectPortfolio\Support\LockConflicts;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -38,23 +39,25 @@ use Illuminate\Support\Str;
  * and time) and the latest note's `written_at`, read under the lock.
  *
  * The location row is marked after the counts and candidates were read,
- * without a lock of its own; a check that saves that row in between makes
- * MariaDB refuse the mark (1020). The engine has then rolled the whole
- * claim back, token included, so it is run again with fresh reads
- * (`LockConflicts::retry()`) rather than leaving the run's link unclaimed
- * until it counts as lost.
+ * without a lock of its own, and it must not be held by a pull
+ * (`pull_until` free). The lane's `FOR UPDATE` opens no snapshot; the
+ * first plain read (the day's count) does. When a pull claim or a check
+ * saves the row after that read, the mark changes no row (a pull, on
+ * SQLite) or MariaDB refuses it (1020, which also rolls the whole claim
+ * back). Either way the round is lost: `CandidateTaken` rolls the claim
+ * back, token included, and the next round reads the candidates again in
+ * a new transaction, which no longer offer a project under a pull lease.
+ * After ROUNDS lost rounds the job the lane waits for consumes its token
+ * and ends the run as `nothing`, so the run's link is never left
+ * unclaimed until it counts as lost; the next run starts normally.
  *
- * The mark also requires that no pull holds the row (`pull_until` free).
- * When a pull took it after the candidate read, the mark changes no row
- * (or, on MariaDB, raises the 1020 above): `CandidateTaken` rolls the
- * claim back and it is run again, and the candidate queries no longer
- * offer that project. After ROUNDS such rounds the run ends as `nothing`;
- * the next run starts normally. Nothing is run again inside a caller's
- * transaction.
+ * A lock conflict anywhere else in the claim is run again with fresh
+ * reads (`LockConflicts::retry()`). Nothing is run again inside a
+ * caller's transaction.
  */
 final class WorkClaims
 {
-    /** Claims tried again after losing their candidate to a pull, before the run ends. */
+    /** Rounds a claim may lose at its location mark (to a pull or a lock conflict) before the run ends. */
     public const ROUNDS = 3;
 
     public static function claim(string $nodeId, string $runId, string $token, CarbonInterface $now): DescriptionClaim|NoteClaim|null
@@ -73,7 +76,7 @@ final class WorkClaims
     }
 
     /**
-     * Every round lost its candidate to a pull: the job the lane waits for
+     * Every round lost its location mark: the job the lane waits for
      * consumes its token and ends the run as `nothing`.
      */
     private static function endWithNothing(string $nodeId, string $runId, string $token, CarbonInterface $now): null
@@ -152,13 +155,22 @@ final class WorkClaims
             ]);
             $lane->save();
 
-            $marked = ProjectLocation::query()
-                ->where('node_id', $nodeId)
-                ->where('project_id', (string) $project->id)
-                ->where(static fn ($q) => $q->whereNull('pull_until')->orWhere('pull_until', '<', $now))
-                ->update($isNote
-                    ? ['note_attempt_id' => $attemptId, 'note_attempted_at' => $now]
-                    : ['describe_attempt_id' => $attemptId, 'describe_attempted_at' => $now]);
+            try {
+                $marked = ProjectLocation::query()
+                    ->where('node_id', $nodeId)
+                    ->where('project_id', (string) $project->id)
+                    ->where(static fn ($q) => $q->whereNull('pull_until')->orWhere('pull_until', '<', $now))
+                    ->update($isNote
+                        ? ['note_attempt_id' => $attemptId, 'note_attempted_at' => $now]
+                        : ['describe_attempt_id' => $attemptId, 'describe_attempted_at' => $now]);
+            } catch (QueryException $e) {
+                // Inside a caller's transaction the conflict stays what it is.
+                if (LockConflicts::isConflict($e) && DB::transactionLevel() === 1) {
+                    throw new CandidateTaken('The location mark met a lock conflict.', 0, $e);
+                }
+
+                throw $e;
+            }
             if ($marked === 0) {
                 throw new CandidateTaken();
             }

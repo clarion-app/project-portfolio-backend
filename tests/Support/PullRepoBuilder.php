@@ -882,6 +882,45 @@ final class PullRepoBuilder
         return self::lines($this->controlPath('git-slow-fetch', $dir).'.log');
     }
 
+    /**
+     * git-timed: log the start and end of every git process started in
+     * $dir (the scan's and the pull's), waiting $seconds before each of
+     * $subcommands. Returns the wrapper.
+     *
+     * @param list<string> $subcommands
+     */
+    public function timed(string $dir, float $seconds, array $subcommands): string
+    {
+        file_put_contents($this->controlPath('git-timed', $dir), $seconds."\n".implode(' ', $subcommands)."\n");
+        $this->controlFiles[] = $this->controlPath('git-timed', $dir).'.log';
+
+        return $this->useGit('git-timed');
+    }
+
+    /**
+     * The processes git-timed saw in $dir, in the order they started:
+     * who (`scan` or `pull`), subcommand, start and end (epoch seconds;
+     * end null while running).
+     *
+     * @return list<array{pid: string, who: string, sub: string, start: float, end: ?float}>
+     */
+    public function timedLog(string $dir): array
+    {
+        $processes = [];
+        foreach (self::lines($this->controlPath('git-timed', $dir).'.log') as $line) {
+            $parts = explode(' ', $line);
+            if (($parts[0] ?? '') === 'start' && count($parts) >= 4) {
+                $processes[$parts[2]] = ['pid' => $parts[2], 'who' => $parts[3], 'sub' => $parts[4] ?? '', 'start' => (float) $parts[1], 'end' => null];
+            } elseif (($parts[0] ?? '') === 'end' && isset($processes[$parts[2]])) {
+                $processes[$parts[2]]['end'] = (float) $parts[1];
+            }
+        }
+        $processes = array_values($processes);
+        usort($processes, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+
+        return $processes;
+    }
+
     /** git-lock-on-merge: at a `merge` in $dir, create index.lock and sleep $seconds. Returns the wrapper. */
     public function lockOnMerge(string $dir, int $seconds = 600): string
     {

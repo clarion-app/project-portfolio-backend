@@ -1,0 +1,44 @@
+#!/bin/sh
+# Log the start and the end of every git process started in a directory,
+# and wait before chosen subcommands, then run the real git. The control
+# file (derived from $PWD, because the runners replace the environment)
+# holds the seconds on its first line and the subcommands to delay on its
+# second, e.g. "3" and "fetch status". Each process appends
+# "start <epoch> <pid> <who> <subcommand>" before the wait and
+# "end <epoch> <pid> <who> <subcommand> <exit>" after git ends to the
+# control file's `.log`. <who> is `scan` for a process the scan's runner
+# started (its arguments carry `safe.directory=`), else `pull`. git runs as
+# a child, not by exec, so the end can be logged; its exit status is kept.
+# Without a control file every call runs the real git at once.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+CONTROL="/tmp/pp-git-timed-${H}.ctl"
+if [ ! -f "$CONTROL" ]; then
+  exec $(command -v git) "$@"
+fi
+SUB=""
+WHO="pull"
+SKIP=0
+for ARG in "$@"; do
+  case "$ARG" in
+    *safe.directory=*) WHO="scan" ;;
+  esac
+done
+for ARG in "$@"; do
+  if [ "$SKIP" = 1 ]; then SKIP=0; continue; fi
+  case "$ARG" in
+    -c) SKIP=1 ;;
+    -*) ;;
+    *) SUB="$ARG"; break ;;
+  esac
+done
+echo "start $(date +%s.%N) $$ $WHO $SUB" >> "${CONTROL}.log"
+for NAME in $(sed -n 2p "$CONTROL"); do
+  if [ "$NAME" = "$SUB" ]; then
+    sleep "$(sed -n 1p "$CONTROL")"
+    break
+  fi
+done
+$(command -v git) "$@"
+RC=$?
+echo "end $(date +%s.%N) $$ $WHO $SUB $RC" >> "${CONTROL}.log"
+exit $RC
