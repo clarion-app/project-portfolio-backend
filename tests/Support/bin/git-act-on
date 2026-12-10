@@ -16,6 +16,8 @@
 #   stage   the `.bytes` written to path, then `git add -- path` (a change
 #           made and staged at the same step)
 #   lock    an empty index.lock created in the git dir
+#   lockref an empty <path>.lock created in the git dir, path relative to
+#           it (e.g. refs/heads/main: another program holds the branch)
 #   chmod   `chmod <argument> path`
 H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
 CONTROL="/tmp/pp-git-act-on-${H}.ctl"
@@ -80,6 +82,9 @@ if [ -f "$CONTROL" ] && [ ! -e "${CONTROL}.done" ]; then
         ;;
       lock)
         : > "$GITDIR/index.lock"
+        ;;
+      lockref)
+        : > "$GITDIR/$TARGET.lock"
         ;;
       chmod)
         chmod "$VALUE" "$WT/$TARGET"

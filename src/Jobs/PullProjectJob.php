@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\Log;
  * (no fetch), then the pull, then its one result write.
  *
  * A failure is logged by its class name only and recorded: `pull_failed`
- * before the update began, and what the consistency check finds after.
+ * before the update began, and what the consistency check finds after
+ * (the row's phase says which, not the pull's own memory).
  * Not retried; the job's own timeout lies above the worst case of one pull.
  * It reads and writes no ambient context.
  */
@@ -75,28 +76,46 @@ class PullProjectJob implements ShouldQueue
             if ($gate === PullGates::STOPPED) {
                 $outcome = PullOutcome::of('stopped');
             } else {
-                $puller = new Puller($this->nodeId, $this->projectId, $attempt, $row);
+                $puller = app()->make(Puller::class, [
+                    'nodeId'    => $this->nodeId,
+                    'projectId' => $this->projectId,
+                    'attemptId' => $attempt,
+                    'row'       => $row,
+                ]);
                 $outcome = $row->pull_interrupted_at !== null ? $puller->checkInterrupted() : null;
                 $outcome ??= $puller->pull();
             }
         } catch (\Throwable $e) {
             Log::warning('project-portfolio: a pull failed', ['exception' => $e::class]);
 
-            $outcome = $puller !== null && $puller->phase() === Puller::UPDATING
-                ? $this->afterFailure($puller)
-                : PullOutcome::of('pull_failed');
+            $outcome = $this->afterFailure($puller, $attempt);
         }
 
         PullResultWriter::write($this->nodeId, $this->projectId, $attempt, $outcome);
     }
 
-    /** What the consistency check finds after a failure once the update began; interrupted when it cannot tell. */
-    private function afterFailure(Puller $puller): PullOutcome
+    /**
+     * The result after a throw: `pull_failed` unless the row says the
+     * update began, then what the consistency check finds (interrupted
+     * when it cannot tell).
+     */
+    private function afterFailure(?Puller $puller, string $attempt): PullOutcome
     {
         try {
-            return $puller->afterFailure();
+            $begun = PullResultWriter::updateBegun($this->nodeId, $this->projectId, $attempt);
         } catch (\Throwable) {
-            return PullOutcome::interrupted(null, null);
+            return PullOutcome::of('pull_failed');
+        }
+        // The claim sets phase `checking` and only the Puller marks the
+        // update, so without a Puller the update cannot have begun.
+        if ($begun === null || $puller === null) {
+            return PullOutcome::of('pull_failed');
+        }
+
+        try {
+            return $puller->afterFailure($begun['from'], $begun['to']);
+        } catch (\Throwable) {
+            return PullOutcome::interrupted($begun['from'], $begun['to']);
         }
     }
 }

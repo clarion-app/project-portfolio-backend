@@ -45,6 +45,12 @@ final class HttpStandIn
         return new self(['mode' => 'unauthorized']);
     }
 
+    /** 403 for every request. */
+    public static function forbidden(): self
+    {
+        return new self(['mode' => 'forbidden']);
+    }
+
     public static function slow(int $seconds): self
     {
         return new self(['mode' => 'slow', 'seconds' => $seconds]);

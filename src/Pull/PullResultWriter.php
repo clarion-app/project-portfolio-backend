@@ -45,6 +45,28 @@ final class PullResultWriter
     }
 
     /**
+     * The update this attempt marked as begun, read from the row: from and
+     * to, or null when the row is gone, carries another attempt, or is not
+     * in phase `updating`.
+     *
+     * @return array{from: ?string, to: ?string}|null
+     */
+    public static function updateBegun(string $nodeId, string $projectId, string $attemptId): ?array
+    {
+        $row = DB::table(self::TABLE)
+            ->where('node_id', $nodeId)
+            ->where('project_id', $projectId)
+            ->where('pull_attempt_id', $attemptId)
+            ->first(['pull_phase', 'pull_update_from', 'pull_update_to']);
+
+        if ($row === null || $row->pull_phase !== 'updating') {
+            return null;
+        }
+
+        return ['from' => $row->pull_update_from, 'to' => $row->pull_update_to];
+    }
+
+    /**
      * Record the attempt's result and end its lease. False when the fence
      * failed (the result is discarded).
      *

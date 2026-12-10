@@ -453,6 +453,13 @@ class PullSupportSelfTest extends TestCase
         $this->assertFileExists($lock.'/.git/index.lock');
         unlink($lock.'/.git/index.lock');
 
+        $lockRef = $this->repos->builder()->repo('act-lockref');
+        $this->repos->actOn($lockRef, 'status', 'lockref', 'refs/heads/main');
+        $this->runCommand([$wrapper, 'status'], $lockRef);
+        $this->assertFileExists($lockRef.'/.git/refs/heads/main.lock', 'the branch ref lock was created');
+        $this->assertFileDoesNotExist($lockRef.'/.git/index.lock', 'only the branch ref lock');
+        unlink($lockRef.'/.git/refs/heads/main.lock');
+
         $mode = $this->repos->builder()->repo('act-chmod');
         $this->repos->actOn($mode, 'status', 'chmod', 'README.md', '0400');
         $this->runCommand([$wrapper, 'status'], $mode);

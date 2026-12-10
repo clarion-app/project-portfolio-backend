@@ -8,6 +8,7 @@
  *
  * Modes:
  * - unauthorized: 401 with `WWW-Authenticate: Basic`;
+ * - forbidden: 403 for everything (a server that refuses the account);
  * - slow: sleep the given seconds, then 503;
  * - smart: git's smart http through the real `git http-backend` (CGI) for
  *   the bare repository named in mode.json; with `auth` set, a request
@@ -51,6 +52,11 @@ switch ($mode['mode']) {
         http_response_code(401);
         header('WWW-Authenticate: Basic realm="stand-in"');
         echo "unauthorized\n";
+        break;
+
+    case 'forbidden':
+        http_response_code(403);
+        echo "forbidden\n";
         break;
 
     case 'slow':

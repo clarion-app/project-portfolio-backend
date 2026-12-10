@@ -21,11 +21,14 @@ use ClarionApp\ProjectPortfolio\Scan\ProjectGates;
  * Every process runs through `PullRunner` before the deadline (the
  * attempt's start + `pull_seconds`). Nothing here writes the database
  * except `PullResultWriter::markUpdating()` just before the update. An
- * update that did not end `pulled` is classified by git's own text first
- * (a permission problem; another program's lock; git's refusal before it
- * wrote anything), and otherwise by `Consistency`.
+ * update that did not end `pulled` skips `Consistency` only when git wrote
+ * nothing (another program's lock; git's refusal before it wrote
+ * anything); every other end asks `Consistency` first, and only a
+ * consistent repository at the old head is classified by git's text.
+ *
+ * The job resolves it from the container (constructor parameters by name).
  */
-final class Puller
+class Puller
 {
     public const CHECKING = 'checking';
 
@@ -140,12 +143,24 @@ final class Puller
     }
 
     /**
-     * After a failure once the update began: what `Consistency` finds
-     * decides (`pulled`, `update_failed`, `changed_meanwhile`, or
-     * `interrupted`).
+     * After a failure once the update began (the row's phase is
+     * `updating`, from and to as the row records them): what `Consistency`
+     * finds decides (`pulled`, `update_failed`, `changed_meanwhile`, or
+     * `interrupted`; `interrupted` too when the repository cannot be
+     * opened to ask).
      */
-    public function afterFailure(): PullOutcome
+    public function afterFailure(?string $from, ?string $to): PullOutcome
     {
+        $this->from ??= $from;
+        $this->to ??= $to;
+        if ($this->repo === null) {
+            try {
+                $this->open();
+            } catch (\Throwable) {
+                // Not opened: afterUpdate() reports interrupted.
+            }
+        }
+
         return $this->afterUpdate('');
     }
 
@@ -257,7 +272,7 @@ final class Puller
             return PullOutcome::of('remote_timeout', [], $this->remoteKey);
         }
         if ($fetch['exit'] !== 0) {
-            return PullOutcome::of(...$this->fetchFailure($fetch['error'], $repo));
+            return PullOutcome::of(...$this->fetchFailure($fetch['error'], $repo, $trackingRef));
         }
         if (self::shallowRejected($fetch['error'])) {
             return PullOutcome::of('shallow', [], $this->remoteKey);
@@ -333,13 +348,15 @@ final class Puller
             return $this->fetched->withCode('pulled', ['n' => $behind], $behind, true);
         }
 
+        // Only two ends skip the consistency check, both with nothing
+        // written: another program held the index lock (git takes it before
+        // it writes anything; a branch ref's lock fails only after the work
+        // tree was written), or git refused before it wrote anything (it
+        // checks every path first).
+        $text = $merge['error']."\n".$merge['output'];
         if (! $merge['timed_out'] && $merge['exit'] !== 0) {
-            $text = $merge['error']."\n".$merge['output'];
-            if (str_contains($text, 'Permission denied')) {
-                return $this->fetched->withCode('not_writable');
-            }
             $now = $this->headAfterUpdate();
-            if ($now === $head && preg_match("/Unable to create '[^']*\\.lock': File exists/", $text) === 1) {
+            if ($now === $head && preg_match("/Unable to create '[^']*index\\.lock': File exists/", $text) === 1) {
                 return $this->fetched->withCode('busy');
             }
             if ($now === $head && ! Consistency::lockLeft($repo) && self::refusedBeforeWriting($text)) {
@@ -347,7 +364,7 @@ final class Puller
             }
         }
 
-        return $this->afterUpdate($merge['error']);
+        return $this->afterUpdate($merge['timed_out'] ? '' : $text, $merge['error']);
     }
 
     /**
@@ -542,12 +559,14 @@ final class Puller
     }
 
     /**
-     * After an update that did not end `pulled` and that git's text did not
-     * already explain: consistent at the fetched commit is `pulled`, at the
-     * old head `update_failed` (git's text), at any other commit
-     * `changed_meanwhile`; not consistent is `interrupted`.
+     * After an update that did not end `pulled` (other than the two ends
+     * that wrote nothing): consistent at the fetched commit is `pulled`, at
+     * the old head `not_writable` when git's text names a permission
+     * problem and otherwise `update_failed` (git's text), at any other
+     * commit `changed_meanwhile`; not consistent is `interrupted`, whatever
+     * git said (part of the update may have been written).
      */
-    private function afterUpdate(string $gitError): PullOutcome
+    private function afterUpdate(string $mergeText, string $gitError = ''): PullOutcome
     {
         $base = $this->fetched ?? PullOutcome::of('pull_failed', [], $this->remoteKey);
         if ($this->repo === null) {
@@ -563,6 +582,10 @@ final class Puller
             return $base->withCode('pulled', ['n' => $this->behind], $this->behind, true);
         }
         if ($verdict['head'] === $this->from) {
+            if (str_contains($mergeText, 'Permission denied') || str_contains($mergeText, 'insufficient permission')) {
+                return $base->withCode('not_writable');
+            }
+
             return $base->withCode('update_failed', ['git' => GitText::sanitise($gitError)]);
         }
 
@@ -575,7 +598,7 @@ final class Puller
      *
      * @return array{0: string, 1: array<string, string>, 2: ?string}
      */
-    private function fetchFailure(string $error, GitRepository $repo): array
+    private function fetchFailure(string $error, GitRepository $repo, string $trackingRef): array
     {
         $key = $this->remoteKey;
 
@@ -607,7 +630,10 @@ final class Puller
         if ($has(['insufficient permission for adding an object']) || $this->permissionDeniedInside($error, $repo)) {
             return ['not_writable', [], $key];
         }
-        if (preg_match("/Unable to create '[^']*\\.lock': File exists/", $error) === 1 || $has(['cannot lock ref'])) {
+        // Another program's lock: git's text, or the tracking ref's own lock
+        // file (git 2.53 then says only `reference already exists`).
+        if (preg_match("/Unable to create '[^']*\\.lock': File exists/", $error) === 1 || $has(['cannot lock ref'])
+            || file_exists($repo->commonDir.'/'.$trackingRef.'.lock')) {
             return ['busy', [], $key];
         }
         if ($has(["couldn't find remote ref"])) {
@@ -622,7 +648,7 @@ final class Puller
         if (preg_match("/transport '[^']*' not allowed/", $error) === 1) {
             return ['unsupported_remote', [], $key];
         }
-        if ($has(['Could not resolve host', 'Connection refused', 'Connection timed out', 'Network is unreachable', 'unable to connect', 'Could not resolve hostname', 'No route to host'])) {
+        if ($has(['Could not resolve host', 'Failed to connect to', 'Could not connect to server', 'Connection refused', 'Connection timed out', 'Network is unreachable', 'unable to connect', 'Could not resolve hostname', 'No route to host'])) {
             return ['unreachable', [], $key];
         }
 
