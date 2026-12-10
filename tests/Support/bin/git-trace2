@@ -1,0 +1,11 @@
+#!/bin/sh
+# Turn on git's own event trace (trace2, JSON lines) for this process and
+# every git process it starts, then run the real git. The trace file is
+# derived from $PWD, because the pull runner replaces the environment: the
+# variable has to be set here, inside the process git runs in. Its
+# `child_start` events name every process git itself started (such as
+# `maintenance run --auto`), which never pass through a git_binary wrapper.
+H=$(printf '%s' "$PWD" | sha256sum | cut -c1-20)
+GIT_TRACE2_EVENT="/tmp/pp-git-trace2-${H}.log"
+export GIT_TRACE2_EVENT
+exec $(command -v git) "$@"

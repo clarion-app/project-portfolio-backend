@@ -362,6 +362,33 @@ class PullSupportSelfTest extends TestCase
     }
 
     #[Test]
+    public function git_trace2_records_the_housekeeping_children_git_starts(): void
+    {
+        // Plain git with the repository's `gc.auto=1`: the merge starts
+        // `maintenance run --auto` itself, from its exec path; the trace's
+        // child_start events show it although no git_binary wrapper sees it.
+        $case = $this->repos->hostileCase('gc.auto');
+        $dir = $case['dir'];
+        $wrapper = $this->repos->trace2($dir);
+        $this->assertSame($wrapper, config('project-portfolio.git_binary'));
+
+        $this->assertSame(0, $this->runCommand([$wrapper, 'fetch', '-q', 'origin'], $dir)->getExitCode());
+        $this->assertSame(0, $this->runCommand([$wrapper, 'merge', '-q', '--ff-only', '@{u}'], $dir)->getExitCode());
+        $this->assertTrue($this->repos->trace2Seen($dir), 'the wrapper turned the trace on inside the process it ran');
+        $this->assertNotSame([], PullRepoBuilder::housekeeping($this->repos->trace2Children($dir)), 'plain git started a housekeeping child');
+
+        // The same, with housekeeping turned off on the command line: no
+        // such child (so the trace's silence means none ran).
+        $other = $this->repos->hostileCase('gc.auto');
+        $this->repos->trace2($other['dir']);
+        $this->assertSame(0, $this->runCommand([$wrapper, '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '-q', '--no-auto-gc', '--no-auto-maintenance', 'origin'], $other['dir'])->getExitCode());
+        $this->assertSame(0, $this->runCommand([$wrapper, '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'merge', '-q', '--ff-only', '@{u}'], $other['dir'])->getExitCode());
+        $this->assertTrue($this->repos->trace2Seen($other['dir']), 'premise: the trace was on');
+        $this->assertNotSame([], $this->repos->trace2Children($other['dir']), 'premise: the fetch\'s own children are recorded');
+        $this->assertSame([], PullRepoBuilder::housekeeping($this->repos->trace2Children($other['dir'])), 'no housekeeping child with it turned off');
+    }
+
+    #[Test]
     public function git_lock_on_merge_leaves_the_index_lock_after_a_timed_out_merge(): void
     {
         $r = $this->repos->refusal('diverged');

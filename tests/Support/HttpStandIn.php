@@ -50,10 +50,14 @@ final class HttpStandIn
         return new self(['mode' => 'slow', 'seconds' => $seconds]);
     }
 
-    /** Serve $bareRepo (a bare repository) at url(). */
-    public static function smartHttp(string $bareRepo): self
+    /**
+     * Serve $bareRepo (a bare repository) at url(). With $requireAuth a
+     * request without an `Authorization` header is answered 401 with
+     * `WWW-Authenticate: Basic` first (any credential is then accepted).
+     */
+    public static function smartHttp(string $bareRepo, bool $requireAuth = false): self
     {
-        return new self(['mode' => 'smart', 'repo' => rtrim($bareRepo, '/')]);
+        return new self(['mode' => 'smart', 'repo' => rtrim($bareRepo, '/'), 'auth' => $requireAuth]);
     }
 
     public static function proxy(): self

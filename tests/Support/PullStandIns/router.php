@@ -10,7 +10,8 @@
  * - unauthorized: 401 with `WWW-Authenticate: Basic`;
  * - slow: sleep the given seconds, then 503;
  * - smart: git's smart http through the real `git http-backend` (CGI) for
- *   the bare repository named in mode.json;
+ *   the bare repository named in mode.json; with `auth` set, a request
+ *   without an `Authorization` header is answered 401 first;
  * - proxy: a forward proxy that forwards nothing: a request without an
  *   `Authorization` header is answered 401 with `WWW-Authenticate: Basic`
  *   (so a client fills its credentials and sends them again through this
@@ -70,6 +71,12 @@ switch ($mode['mode']) {
         break;
 
     case 'smart':
+        if (!empty($mode['auth']) && !$has('Authorization')) {
+            http_response_code(401);
+            header('WWW-Authenticate: Basic realm="stand-in"');
+            echo "unauthorized\n";
+            break;
+        }
         $repo = (string) $mode['repo'];
         $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
         $path = (string) parse_url($uri, PHP_URL_PATH);

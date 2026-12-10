@@ -132,6 +132,9 @@ final class PullRepoBuilder
 
     private int $serial = 0;
 
+    /** @var list<string>|null the tty-probe logs that existed before ttyProbe() was first used */
+    private ?array $probeLogsBefore = null;
+
     /** @var list<string> control files, logs and homes to remove at cleanup */
     private array $controlFiles = [];
 
@@ -916,6 +919,62 @@ final class PullRepoBuilder
         return is_file($this->controlPath('git-act-on', $dir).'.done');
     }
 
+    /** git-trace2 as `project-portfolio.git_binary`; its trace for $dir is read with trace2Children(). */
+    public function trace2(string $dir): string
+    {
+        $this->controlFiles[] = $this->logPath('git-trace2', $dir);
+        @unlink($this->logPath('git-trace2', $dir));
+
+        return $this->useGit('git-trace2');
+    }
+
+    /**
+     * The argv of every process git itself started (trace2 `child_start`
+     * events) under git-trace2 for processes started in $dir, in order.
+     *
+     * @return list<list<string>>
+     */
+    public function trace2Children(string $dir): array
+    {
+        $children = [];
+        foreach (self::lines($this->logPath('git-trace2', $dir)) as $line) {
+            $event = json_decode($line, true);
+            if (is_array($event) && ($event['event'] ?? '') === 'child_start') {
+                $children[] = array_map('strval', (array) ($event['argv'] ?? []));
+            }
+        }
+
+        return $children;
+    }
+
+    /**
+     * The child argvs that are housekeeping: `gc`, `maintenance`,
+     * `repack`, `prune` or `commit-graph` as the program or its subcommand.
+     *
+     * @param list<list<string>> $children from trace2Children()
+     * @return list<string>
+     */
+    public static function housekeeping(array $children): array
+    {
+        $found = [];
+        foreach ($children as $argv) {
+            foreach (array_slice($argv, 0, 2) as $word) {
+                if (preg_match('~(^|/|git-)(gc|maintenance|repack|prune|commit-graph)$~', $word) === 1) {
+                    $found[] = implode(' ', $argv);
+                    break;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /** Whether git-trace2 wrote any event for processes started in $dir. */
+    public function trace2Seen(string $dir): bool
+    {
+        return self::lines($this->logPath('git-trace2', $dir)) !== [];
+    }
+
     /** git-assume-other-owner as `project-portfolio.git_binary`. */
     public function assumeOtherOwner(): string
     {
@@ -926,6 +985,7 @@ final class PullRepoBuilder
     public function ttyProbe(string $dir): string
     {
         $this->controlFiles[] = $this->logPath('git-tty-probe', $dir);
+        $this->probeLogsBefore ??= glob('/tmp/pp-git-tty-probe-*.log') ?: [];
 
         return $this->useGit('git-tty-probe');
     }
@@ -977,6 +1037,45 @@ final class PullRepoBuilder
         return $logs;
     }
 
+    /**
+     * Every marker log bin/marker can write without PP_MARKER (it derives
+     * the name from the directory it runs in, wherever that is), with a
+     * hash of its content.
+     *
+     * @return array<string, string>
+     */
+    public static function markerFiles(): array
+    {
+        $files = [];
+        foreach (glob('/tmp/pp-marker-*.log') ?: [] as $file) {
+            $files[$file] = (string) @md5_file($file);
+        }
+
+        return $files;
+    }
+
+    /**
+     * The marker lines written since $before, read and then removed.
+     *
+     * @param array<string, string> $before
+     * @return list<string>
+     */
+    public static function newMarkers(array $before): array
+    {
+        $lines = [];
+        foreach (self::markerFiles() as $file => $hash) {
+            if (($before[$file] ?? null) === $hash) {
+                continue;
+            }
+            $lines[] = basename($file).': '.trim((string) @file_get_contents($file));
+            if (!isset($before[$file])) {
+                @unlink($file);
+            }
+        }
+
+        return $lines;
+    }
+
     /** Stop every stand-in this builder started, remove every control file and the run root. */
     public function cleanup(): void
     {
@@ -989,13 +1088,21 @@ final class PullRepoBuilder
         }
         $this->controlFiles = [];
         // A pull reads the account's helpers with git started in a fresh
-        // temporary directory; with `git-logging` as the git program that
-        // read logs under a name derived from that directory. Such logs
-        // name this run root (the account home lies inside it).
-        foreach (glob('/tmp/pp-git-logging-*.log') ?: [] as $log) {
+        // temporary directory; with `git-logging` or `git-trace2` as the git
+        // program that read logs under a name derived from that directory.
+        // Such logs name this run root (the account home lies inside it).
+        foreach (array_merge(glob('/tmp/pp-git-logging-*.log') ?: [], glob('/tmp/pp-git-trace2-*.log') ?: []) as $log) {
             if (str_contains((string) @file_get_contents($log, false, null, 0, 4096), $this->root().'/')) {
                 @unlink($log);
             }
+        }
+        // The tty probe's lines name no path: remove the logs that appeared
+        // while this builder had it in use.
+        if ($this->probeLogsBefore !== null) {
+            foreach (array_diff(glob('/tmp/pp-git-tty-probe-*.log') ?: [], $this->probeLogsBefore) as $log) {
+                @unlink($log);
+            }
+            $this->probeLogsBefore = null;
         }
         $this->builder->cleanup();
     }

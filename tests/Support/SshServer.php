@@ -84,6 +84,12 @@ final class SshServer
         file_put_contents($this->dir.'/known_hosts', '[127.0.0.1]:'.$this->port.' '.$pub[0].' '.$pub[1]."\n");
     }
 
+    /** The client's known-hosts file (the only one the wrapper's ssh reads). */
+    public function knownHosts(): string
+    {
+        return $this->dir.'/known_hosts';
+    }
+
     /** Empty the client's known-hosts file (the host is unknown again). */
     public function forgetHost(): void
     {
