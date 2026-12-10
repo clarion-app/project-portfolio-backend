@@ -135,6 +135,57 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
                 throw new RuntimeException("project-portfolio.{$key} must be an integer of at least {$minimum}");
             }
         }
+
+        $this->guardPullConfig();
+    }
+
+    /**
+     * The pull settings: whole numbers with their minimums, then the time
+     * limits that must fit inside each other (the fetch and the update
+     * inside the pull limit; the pull lease outliving the job's own timeout
+     * of pull_seconds + 30 by at least 10 seconds).
+     */
+    private function guardPullConfig(): void
+    {
+        $minimums = [
+            'pull_interval_minutes'       => 1,
+            'pull_fetch_seconds'          => 1,
+            'pull_update_seconds'         => 1,
+            'pull_seconds'                => 1,
+            'pull_consistency_seconds'    => 1,
+            'pull_claim_seconds'          => 1,
+            'pull_queued_pending_seconds' => 60,
+            'pull_per_run'                => 1,
+            'pull_in_flight'              => 1,
+            'pull_mutex_minutes'          => 1,
+            'pull_backoff_cap_minutes'    => 1,
+        ];
+
+        $values = [];
+        foreach ($minimums as $key => $minimum) {
+            $value = self::wholeNumber(config("project-portfolio.{$key}"));
+            if ($value === null || $value < $minimum) {
+                throw new RuntimeException("project-portfolio.{$key} must be an integer of at least {$minimum}");
+            }
+            $values[$key] = $value;
+        }
+
+        $fetch = $values['pull_fetch_seconds'];
+        $update = $values['pull_update_seconds'];
+        $pull = $values['pull_seconds'];
+        $claim = $values['pull_claim_seconds'];
+
+        if ($fetch + $update > $pull) {
+            throw new RuntimeException(
+                "project-portfolio.pull_fetch_seconds + pull_update_seconds ({$fetch} + {$update}) must be at most pull_seconds ({$pull})"
+            );
+        }
+
+        if ($pull + 30 + 10 > $claim) {
+            throw new RuntimeException(
+                "project-portfolio.pull_seconds + 30 + 10 ({$pull} + 40) must be at most pull_claim_seconds ({$claim})"
+            );
+        }
     }
 
     /**

@@ -235,10 +235,32 @@ abstract class TestCase extends BaseTestCase
             $table->dateTime('note_attempted_at')->nullable();
             $table->dateTime('note_failed_at')->nullable();
             $table->string('note_reason', 255)->nullable();
+            $table->boolean('pull_enabled')->default(true);
+            $table->dateTime('pull_next_at')->nullable();
+            $table->dateTime('pull_requested_at')->nullable();
+            $table->char('pull_queued_token', 36)->nullable();
+            $table->dateTime('pull_queued_at')->nullable();
+            $table->char('pull_attempt_id', 36)->nullable();
+            $table->dateTime('pull_started_at')->nullable();
+            $table->dateTime('pull_until')->nullable();
+            $table->string('pull_phase', 16)->nullable();
+            $table->string('pull_update_from', 64)->nullable();
+            $table->string('pull_update_to', 64)->nullable();
+            $table->string('pull_result', 32)->nullable();
+            $table->string('pull_message', 255)->nullable();
+            $table->dateTime('pull_result_at')->nullable();
+            $table->unsignedInteger('pull_commits')->nullable();
+            $table->unsignedInteger('pull_ahead')->nullable();
+            $table->unsignedInteger('pull_behind')->nullable();
+            $table->dateTime('pull_fetched_at')->nullable();
+            $table->unsignedInteger('pull_failures')->default(0);
+            $table->char('pull_remote_key', 64)->nullable();
+            $table->dateTime('pull_interrupted_at')->nullable();
 
             $table->primary(['node_id', 'project_id']);
             $table->unique(['node_id', 'path_hash']);
             $table->index(['node_id', 'next_check_at']);
+            $table->index(['node_id', 'pull_next_at'], 'project_portfolio_locations_pull_due');
         });
 
         // The four per-node description tables, identical to the

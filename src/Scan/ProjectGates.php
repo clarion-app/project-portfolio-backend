@@ -17,37 +17,12 @@ final class ProjectGates
 {
     public static function open(ProjectLocation $row): GateResult
     {
+        $refused = self::pathGate($row);
+        if ($refused !== null) {
+            return $refused;
+        }
+
         $path = (string) $row->path;
-
-        // 1. The stored path (the real path recorded when it was added or
-        // moved) is inside the allowed roots. It is judged as
-        // stored, not resolved, so a folder moved out of the roots and
-        // linked back is "relocated" (step 2), not outside the roots. When
-        // the root entry is itself the replaced directory, the roots now
-        // resolve through the link, so the resolved path counts too.
-        $real = realpath($path);
-        if (!AllowedRoots::contains($path) && ($real === false || !AllowedRoots::contains($real))) {
-            return GateResult::refused('outside_allowed');
-        }
-
-        // 2. lstat: a symbolic link, or absent / not a directory.
-        $st = @lstat($path);
-        if ($st !== false && (($st['mode'] & 0170000) === 0120000)) {
-            return GateResult::refused('relocated');
-        }
-        if ($st === false || (($st['mode'] & 0170000) !== 0040000)) {
-            return GateResult::missing();
-        }
-
-        // 3. A directory above it was replaced by a link.
-        if (realpath($path) !== $path) {
-            return GateResult::refused('relocated');
-        }
-
-        // 4. Not readable.
-        if (!self::readable($path)) {
-            return GateResult::refused('unreadable');
-        }
 
         $deadline = microtime(true) + (float) config('project-portfolio.check_seconds', 20);
         $runner = new GitRunner($deadline);
@@ -81,6 +56,49 @@ final class ProjectGates
         }
 
         return GateResult::open($path, 'plain', null, $runner, $deadline);
+    }
+
+    /**
+     * Steps 1-4: the path gate, shared by the scan, the description
+     * material reader and the pull. Null when the directory passes; else
+     * the refusal (`outside_allowed`, `relocated`, `unreadable`) or
+     * missing. Starts no process and reads nothing inside the directory.
+     */
+    public static function pathGate(ProjectLocation $row): ?GateResult
+    {
+        $path = (string) $row->path;
+
+        // 1. The stored path (the real path recorded when it was added or
+        // moved) is inside the allowed roots. It is judged as
+        // stored, not resolved, so a folder moved out of the roots and
+        // linked back is "relocated" (step 2), not outside the roots. When
+        // the root entry is itself the replaced directory, the roots now
+        // resolve through the link, so the resolved path counts too.
+        $real = realpath($path);
+        if (!AllowedRoots::contains($path) && ($real === false || !AllowedRoots::contains($real))) {
+            return GateResult::refused('outside_allowed');
+        }
+
+        // 2. lstat: a symbolic link, or absent / not a directory.
+        $st = @lstat($path);
+        if ($st !== false && (($st['mode'] & 0170000) === 0120000)) {
+            return GateResult::refused('relocated');
+        }
+        if ($st === false || (($st['mode'] & 0170000) !== 0040000)) {
+            return GateResult::missing();
+        }
+
+        // 3. A directory above it was replaced by a link.
+        if (realpath($path) !== $path) {
+            return GateResult::refused('relocated');
+        }
+
+        // 4. Not readable.
+        if (!self::readable($path)) {
+            return GateResult::refused('unreadable');
+        }
+
+        return null;
     }
 
     /** The `is_readable` plus `opendir` gate (mirrors the add's gate). */

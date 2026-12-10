@@ -40,18 +40,31 @@ class ProjectLocation extends Model
             'note_hour_from'       => 'datetime',
             'note_attempted_at'    => 'datetime',
             'note_failed_at'       => 'datetime',
+            'pull_enabled'         => 'boolean',
+            'pull_next_at'         => 'datetime',
+            'pull_requested_at'    => 'datetime',
+            'pull_queued_at'       => 'datetime',
+            'pull_started_at'      => 'datetime',
+            'pull_until'           => 'datetime',
+            'pull_result_at'       => 'datetime',
+            'pull_commits'         => 'integer',
+            'pull_ahead'           => 'integer',
+            'pull_behind'          => 'integer',
+            'pull_fetched_at'      => 'datetime',
+            'pull_failures'        => 'integer',
+            'pull_interrupted_at'  => 'datetime',
         ];
     }
 
     /**
-     * Strings from outside are cut before saving: the failure sentences to
-     * one line of 255 characters, the starting branch the way the project
+     * Strings from outside are cut before saving: the failure and pull
+     * sentences to one line of 255 characters, the starting branch the way the project
      * cuts its branch (255 characters, control characters and invalid
      * UTF-8 dropped, whitespace kept).
      */
     public function setAttribute($key, $value)
     {
-        if (($key === 'describe_reason' || $key === 'note_reason') && is_string($value)) {
+        if (($key === 'describe_reason' || $key === 'note_reason' || $key === 'pull_message') && is_string($value)) {
             $value = TextCut::line($value, 255);
         } elseif ($key === 'note_base_branch' && is_string($value)) {
             $value = TextCut::cut($value, 255);
