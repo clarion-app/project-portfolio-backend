@@ -4,11 +4,15 @@ namespace Tests\Feature\Assistant;
 
 use Carbon\Carbon;
 use ClarionApp\Backend\Models\User;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
+use Throwable;
 use Tests\Feature\Assistant\Concerns\CallsAsAssistant;
 use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\PassportTokens;
@@ -163,6 +167,53 @@ class AssistantFailureTextTest extends TestCase
         $this->assertSame(PortfolioOperations::NOT_FOUND, $response->json(), 'the fixed not-found body');
         $this->assertSafeBody($response, 'move of another owner\'s project', [$theirsDir, $target], $this->idsOf($theirs));
         $this->assertSame(0, DB::table('project_portfolio_locations')->where('path', $target)->count(), 'nothing was moved');
+    }
+
+    /**
+     * A project that is not there is an ordinary answer, not an error: the
+     * application's real exception handler reports nothing for it, for the
+     * three offered lookups and the move. Observed through a reportable
+     * callback on that handler, which the handler calls for every exception
+     * it reports (premise: a failure thrown by a route in the same group is
+     * seen).
+     */
+    #[Test]
+    #[DataProvider('debug')]
+    public function a_project_that_is_not_there_is_not_reported_as_an_error(bool $debug): void
+    {
+        $reported = [];
+        $this->app->make(ExceptionHandler::class)->reportable(function (Throwable $e) use (&$reported) {
+            $reported[] = get_class($e).': '.$e->getMessage();
+
+            return false;
+        });
+        config(['app.debug' => $debug]);
+
+        $groupMiddleware = Route::getRoutes()->getByName('projectPortfolio.projects.pause')?->middleware();
+        $this->assertNotEmpty($groupMiddleware, 'premise: the package group\'s middleware is known');
+        Route::get('api/clarion-app/project-portfolio/report-probe', function () {
+            throw new RuntimeException('report probe');
+        })->middleware($groupMiddleware);
+        $probe = $this->sendAs($this->owner, 'screen', 'GET', $this->api('/report-probe'));
+        $this->assertSame(500, $probe->status(), 'premise: the probe fails');
+        $this->assertSame([RuntimeException::class.': report probe'], $reported, 'premise: a failure in the group is reported');
+        $reported = [];
+
+        $theirs = $this->add($this->fixtures->plainDir('theirs'), $this->other);
+        $unknown = (string) Str::uuid();
+        foreach (PortfolioOperations::offeredRows() as $row) {
+            if (! str_contains($row[2], '{id}')) {
+                continue;
+            }
+            foreach (['assistant', 'screen'] as $who) {
+                $response = $this->sendAs($this->owner, $who, $row[1], PortfolioOperations::pathFor($row, $unknown));
+                $this->assertSame(404, $response->status(), "{$row[0]}, {$who}: ".$response->getContent());
+            }
+        }
+        $move = $this->sendAs($this->owner, 'screen', 'POST', $this->api('/projects/'.$theirs.'/move'), ['path' => $this->fixtures->plainDir('move-target')]);
+        $this->assertSame(404, $move->status(), 'move of another owner\'s project: '.$move->getContent());
+
+        $this->assertSame([], $reported, 'a project that is not there is not reported');
     }
 
     // --- scan now ---

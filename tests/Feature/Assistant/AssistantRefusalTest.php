@@ -381,6 +381,57 @@ class AssistantRefusalTest extends TestCase
         ];
     }
 
+    /**
+     * A route added later that reuses an offered operation's name (a copied
+     * route whose name was not changed) is offered only if its method and
+     * path are that operation's too; otherwise it is refused like any other.
+     */
+    #[Test]
+    #[DataProvider('offeredNamesOnOtherRoutes')]
+    public function a_route_added_later_under_an_offered_name_with_another_method_or_path_is_refused_to_the_assistant(string $name, string $method, string $path): void
+    {
+        $this->buildWorld();
+        $ran = 0;
+        $groupMiddleware = Route::getRoutes()->getByName('projectPortfolio.projects.pause')?->middleware();
+        $this->assertNotEmpty($groupMiddleware, 'premise: the package group\'s middleware is known');
+
+        Route::match([$method], 'api/clarion-app/project-portfolio'.$path, function () use (&$ran) {
+            $ran++;
+
+            return response()->json(['ran' => true]);
+        })->middleware($groupMiddleware)->name($name);
+        Route::getRoutes()->refreshNameLookups();
+
+        $url = $this->api(str_replace('{id}', $this->projectId, $path));
+        $what = "{$method} {$path} named {$name}";
+        $this->assertSame(
+            $name,
+            Route::getRoutes()->match(Request::create($url, $method))->getName(),
+            'premise: the call reaches the added route'
+        );
+
+        $before = $this->snapshot();
+        $assistant = $this->sendAs('assistant', $method, $url, []);
+        $this->assertRefused($assistant, 'a route added later ('.$what.')');
+        $this->assertSame(0, $ran, $what.': the added route did not run for the assistant');
+        $this->assertSame($before, $this->snapshot(), $what.': nothing changes');
+
+        $screen = $this->sendAs('a token with a random name', $method, $url, []);
+        $this->assertSame(200, $screen->status(), $screen->getContent());
+        $this->assertSame(1, $ran, $what.': the added route ran for the screen');
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: string}> */
+    public static function offeredNamesOnOtherRoutes(): array
+    {
+        return [
+            'show\'s name on another method, same path'      => ['projectPortfolio.projects.show', 'PUT', '/projects/{id}'],
+            'scan now\'s name on another method, same path'  => ['projectPortfolio.projects.check', 'DELETE', '/projects/{id}/check'],
+            'scan now\'s name on another path, same method'  => ['projectPortfolio.projects.check', 'POST', '/projects/{id}/check-all'],
+            'list\'s name on another path, same method'      => ['projectPortfolio.projects.index', 'GET', '/projects-archive'],
+        ];
+    }
+
     // --- calls carried to another route ---
 
     #[Test]
