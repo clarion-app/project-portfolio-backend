@@ -2,6 +2,7 @@
 
 namespace ClarionApp\ProjectPortfolio\Portfolio;
 
+use ClarionApp\ProjectPortfolio\Http\ProjectNotFound;
 use ClarionApp\ProjectPortfolio\Jobs\CheckProjectJob;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
@@ -50,7 +51,7 @@ final class ProjectMover
     /**
      * @throws ActionRefusal       already_held_here
      * @throws AlreadyAddedRefusal the path is another project's on this node
-     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException the project is gone
+     * @throws ProjectNotFound     the project is not the owner's or is gone (removed after the caller's own lookup)
      */
     public static function move(string $nodeId, string $userId, string $projectId, string $realPath): Project
     {
@@ -158,7 +159,8 @@ final class ProjectMover
             ->where('project_id', $projectId)
             ->lockForUpdate()
             ->first();
-        $record = static fn (): Project => Project::where('user_id', $userId)->lockForUpdate()->findOrFail($projectId);
+        $record = static fn (): Project => Project::where('user_id', $userId)->lockForUpdate()->find($projectId)
+            ?? throw new ProjectNotFound();
 
         if ($hasOwnRow) {
             $location = $own();

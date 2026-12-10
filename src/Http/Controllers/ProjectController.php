@@ -3,6 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Http\Controllers;
 
 use ClarionApp\ProjectPortfolio\Describe\DescriptionContext;
+use ClarionApp\ProjectPortfolio\Http\ProjectNotFound;
 use ClarionApp\ProjectPortfolio\Http\Requests\AddProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\MoveProjectRequest;
 use ClarionApp\ProjectPortfolio\Http\Requests\RenameProjectRequest;
@@ -271,10 +272,16 @@ class ProjectController
         ]);
     }
 
-    /** Owner-scoped lookup: another user's, a trashed one and an unknown id all 404. */
+    /**
+     * Owner-scoped lookup: another user's, a trashed one and an unknown id
+     * all answer the same fixed 404 (`ProjectNotFound`).
+     *
+     * @throws ProjectNotFound
+     */
     private function find(Request $request, string $id): Project
     {
-        return Project::where('user_id', $request->user()->id)->findOrFail($id);
+        return Project::where('user_id', $request->user()->id)->find($id)
+            ?? throw new ProjectNotFound();
     }
 
     private static function refusal(PathRefusal $refusal): JsonResponse
