@@ -8,7 +8,9 @@ The backend of `@clarion-app/project-portfolio`. You add directories on a Clario
 - its languages and manifests (`composer.json`, `package.json` and so on);
 - when it last changed.
 
-Nothing on disk is ever written: the node only reads.
+Checks only read: nothing on disk is written by a check, a description or a change note.
+
+The node also pulls each git project from its upstream, fast-forward only, about once an hour. Pulling is the one part of the package that writes to a project and the one part that contacts a remote. It is on by default, and it needs setup on the node first (write access and non-interactive credentials for the queue worker's account). See [Pulling](#pulling).
 
 Each project can also get a short description, about 80 words, written by a language model that you choose for the node. See [Project descriptions](#project-descriptions). The same model writes dated change notes: one to three sentences saying what changed in a project since its last note, at most one an hour. See [Change notes](#change-notes).
 
@@ -21,14 +23,19 @@ Each project can also get a short description, about 80 words, written by a lang
 | `PROJECT_PORTFOLIO_GIT_BINARY` | `git` | The git program used by the checks. |
 | `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN` | `20` | The most model requests one run may send, descriptions and change notes together. A run starts at most once a minute. |
 | `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY` | `200` | The most model requests the node may send in any rolling 24 hours, descriptions and change notes together. |
+| `PROJECT_PORTFOLIO_PULL_ENABLED` | on | Pulling on this node. Only `false`, `0`, `off` or `no` (any case) turn it off; anything else, unset included, leaves it on. |
+| `PROJECT_PORTFOLIO_PULL_INTERVAL_MINUTES` | `60` | The shortest time between two scheduled pulls of one project. Values below 60 are used as 60. |
+| `PROJECT_PORTFOLIO_PULL_USE_SSH_AGENT` | on | Whether pulls pass the queue worker's `SSH_AUTH_SOCK` to ssh. Off removes it. Read like the switch above. |
+| `PROJECT_PORTFOLIO_SSH_BINARY` | `ssh` | The ssh program pulls start: a path, or a name looked up in the absolute entries of the worker's `PATH`. |
 
-The two limits kept their names when change notes were added, so existing configuration still applies; they now count both kinds of request. Both must be whole numbers of at least 0; anything else stops the application from booting with a message naming the key. `0` in either turns descriptions and change notes off on the node. Run `php artisan config:clear` (or `config:cache`) after changing them.
+The two limits kept their names when change notes were added, so existing configuration still applies; they now count both kinds of request. Both must be whole numbers of at least 0; anything else stops the application from booting with a message naming the key. `0` in either turns descriptions and change notes off on the node. Run `php artisan config:clear` (or `config:cache`) after changing them. The pull interval must be a whole number of at least 1, or the application does not boot; the pull switch is read on every sweep, job, action and screen, so turning it off needs no restart beyond clearing the config cache.
 
 **Requirements:**
 
 - `clarion-app/llm-client` (the assistant), a Composer dependency, with its own migrations run on the node: descriptions and change notes are sent through it. When the assistant is not available on a node, its facts are still checked, but descriptions, change notes and the analysis model setting are unavailable there.
 - git 2.45 or newer. It refuses lazy fetches in partial clones; older versions still block every network transport.
-- The operating system account that runs the scheduler and the queue worker needs **read** access to every project. No write access is wanted.
+- For pulling: GNU `timeout`, util-linux `setsid` (with `--wait`) and, for ssh remotes, OpenSSH `ssh`. Without one of them a pull answers `git_missing` and changes nothing; checks are not affected.
+- The operating system account that runs the scheduler and the queue worker needs **read** access to every project. Checks want no write access. Pulling does, for the **queue worker's** account only; see [Setting up a node for pulling](#setting-up-a-node-for-pulling). Without it a project's pulls answer `not_writable` and its checks go on as before.
 - The add request checks readability under the web server's account. That check is only advisory: when the background account cannot read the directory, the first check shows the project's `unreadable` error.
 - Do not put allowed roots on network mounts that can hang. A check that hangs is stopped at its time limit, but it holds up that minute's run.
 
@@ -39,6 +46,8 @@ The two limits kept their names when change notes were added, so existing config
 **Upgrading to change notes:** again, run the package migration on **every** node before deploying the new code to **any** of them. The migration (`2026_12_10_000001_add_change_notes`) adds one shared table, `project_portfolio_change_notes`, whose rows are published to the other nodes; a node without that table cannot apply them. It also adds per-node state (see [Per-node tables](#per-node-tables)). It is additive: running it twice changes nothing, and no existing column changes.
 
 Upgrading causes no burst of requests. Each existing project gets its starting point from its next check, silently: no note is written for its past history, and nothing is sent until the project changes after that check.
+
+**Upgrading to pulling:** run the package migration on **every** node before deploying the new code to **any** of them, as for the earlier upgrades. The migration (`2026_12_11_000001_add_git_pull`) adds 21 columns and an index to `project_portfolio_locations`, all of them per-node state that is never shared; no shared table or column changes. It is additive: running it twice changes nothing. Every existing git project starts with pulling **on**, so set up the worker's account (below), or set `PROJECT_PORTFOLIO_PULL_ENABLED=false`, before deploying. The first pulls are spread over the first interval (an hour by default), not all at once.
 
 ## How checks run
 
@@ -63,6 +72,7 @@ Adding, moving, **Check now** and **Resume** each queue a `CheckProjectJob` stra
 
 - Changes to commits and branches are shared with other nodes straight away.
 - Changes only to uncommitted work, and changes in plain directories, are shared at most once an hour per project. A change that is undone within the hour is never shared.
+- While pulling is on for the node, a change only to how far the branch is ahead of or behind its upstream (a fetch moved the tracking branch, the branch itself did not move) is also shared at most once an hour. With pulling off for the node, it is shared straight away, as before.
 
 ## Moving a project
 
@@ -262,6 +272,112 @@ On the node that holds it, a project also shows **Summary pending** while a chan
 
 **A plain directory too large to compare.** The starting listing of a plain directory is kept on the node (`project_portfolio_note_listings`), compressed. A directory whose listing exceeds 8 MiB encoded (possible only with very long, deeply nested paths) gets no notes; its facts are still checked and shared as usual.
 
+## Pulling
+
+The node that holds a git project fetches the current branch's upstream and, when the branch is simply behind it, fast-forwards the branch to the fetched commit. That is all a pull does.
+
+**What a pull is not.** It never creates a merge commit, rebases, resets, stashes, checks out another branch, pushes, fetches tags, prunes, updates submodules or runs Git LFS. When the branch has local commits the upstream lacks, it stops and says so; when uncommitted work is in the way, it stops and names the files. It fetches exactly one branch, by remote name, into that branch's tracking ref (`git fetch --porcelain --verbose --no-tags --refmap= +<upstream>:<tracking ref>`, with no prune and no `FETCH_HEAD`), and the only command that changes the work tree is `git merge --ff-only <fetched commit>`. Every reason not to update is decided by read-only checks before the update starts. Plain directories are never pulled.
+
+Pulling is the only part of the package that writes to a project and the only part that contacts a remote. Checks, descriptions and change notes still only read and still use no network.
+
+### Switches and timing
+
+- **On by default** for every git project held by the node. Each project has its own switch on its Project screen ("Pull updates automatically"), and it is per node: a project moved to another node starts there with pulling on. A move to another directory on the same node keeps the switch.
+- **The node switch.** `PROJECT_PORTFOLIO_PULL_ENABLED=false` turns pulling off for the whole node: the sweep queues nothing, a pull already running stops before its update, both pull actions answer `409 pulling_off_node`, and the screen says "Pulling is turned off on this node by its configuration." Clear the config cache after changing it.
+- **Interval.** A project is pulled at most once every `PROJECT_PORTFOLIO_PULL_INTERVAL_MINUTES` (60 at least), measured from the start of its last attempt. A clock moved backwards never shortens a wait.
+- **First pulls** (after the upgrade, after adding a project, after a move) get a time spread over one interval by the project id, so a node with many projects does not pull them all in the same minute.
+- **Pull now** on the Project screen queues a pull at once, whatever the interval. While a pull of the project is already queued or running it adds nothing. When the project is busy (a check or a description or note request is reading it), the request is kept and the next minute's sweep queues it before any scheduled pull.
+- **Not pulled:** a project that is paused, missing, held by another node, switched off, or a plain directory. A pull whose project is paused or switched off while it runs stops before the update (`stopped`); one whose project is moved or removed meanwhile stops and records nothing.
+
+`project-portfolio:pull` is scheduled every minute without overlapping. It only decides and queues: it starts no git and reads no project. It queues at most 20 pulls a run and keeps at most 6 queued or running at once on the node, Pull now requests first, then the projects waiting longest. A queued pull not started within 3 minutes is treated as lost and queued again later.
+
+### Capacity: the default queue
+
+Pulls run as `PullProjectJob`s on the node's **default queue**, with checks, descriptions and change notes; there is no queue of its own to configure. Each pull takes at most 85 seconds (the job's own timeout). So a pull can wait behind a long description or note request, and "Pull now" or "due" means queued within a minute, then run when a worker is free. At most 6 pulls are queued or running at once, so they never fill the queue ahead of other work.
+
+Keep the queue connection's `retry_after` above 85 seconds (Laravel's database queue defaults to 90). A lower value makes the queue deliver a long pull a second time. The second delivery does nothing (each job's token is consumed by its first claim) but leaves a failed-job row. A pull is never retried by the queue: the next interval, or Pull now, tries again.
+
+### Setting up a node for pulling
+
+Pulls run in the **queue worker**, as the queue worker's operating system account, not the web server's and not the scheduler's. On a node where the scheduler and the worker run as different accounts, set up the worker's. That account needs:
+
+1. **Write access** to each project's directory and its `.git` (objects, refs, logs, the index, `HEAD`). It is checked before any fetch; without it the result is `not_writable`. Clarion never changes permissions or owners. Files and objects a pull creates belong to the worker's account.
+2. **To own the repository**, in git's sense. git refuses a repository owned by another account ("dubious ownership"), and Clarion does not override that check: the result is `other_owner`. A `safe.directory` entry in the account's git configuration has no effect on pulls, because Clarion does not read that configuration (below); fix the ownership instead.
+3. **Non-interactive credentials.** A pull never prompts and never waits for a person: there is no terminal, no askpass program and ssh runs in batch mode.
+   - **ssh remotes:** a key the remote accepts that needs no passphrase prompt: a key without a passphrase in the account's `~/.ssh`, or one held by an `ssh-agent` whose `SSH_AUTH_SOCK` is in the **worker's** environment when it starts (for example in its supervisor configuration). `PROJECT_PORTFOLIO_PULL_USE_SSH_AGENT=false` stops pulls using the agent.
+   - **Known host keys:** each ssh remote's host key must already be in the account's `~/.ssh/known_hosts`. Clarion never accepts or writes a host key; an unknown one gives `unknown_host_key`. Connect once by hand as that account, or add the key with `ssh-keyscan` after checking it.
+   - **https remotes:** a credential helper in the account's **own** git configuration (`~/.config/git/config` or `~/.gitconfig`, includes followed), for example `store`, `cache` or a file- or agent-based helper. Helpers that need a desktop session do **not** work: libsecret, a keyring through Git Credential Manager, or `gh` with a keyring. The worker has no D-Bus or display session, so they fail as `credentials_missing`. Credentials written into the remote's address work too, but stay readable in the repository's config.
+
+**What is honoured from the account, and what is not:**
+
+| From the worker's account | Used by a pull? |
+|---|---|
+| Its home directory, from its password entry (not the worker's `$HOME`) | Yes, as `HOME`; `XDG_CONFIG_HOME` is always `<home>/.config` |
+| Its ssh setup: keys, `~/.ssh/config`, `known_hosts`, its agent (when allowed) | Yes. The pull's own ssh options win over `~/.ssh/config`: `BatchMode=yes`, `StrictHostKeyChecking=yes`, `UpdateHostKeys=no`, no password or keyboard-interactive login, `ConnectTimeout=15`, no forwarding, no local command, no terminal |
+| Its git `credential.helper` and `credential.<url>.helper` entries | Yes, exactly those, in config order. They are read with `git config --file … --includes` outside any repository (so an `includeIf "gitdir:…"` does not apply), through the same hardened runner as every pull process, and passed to git in its environment, never on its command line. A value spanning more than one line is dropped |
+| Every other setting of its git configuration (`url.*.insteadOf`, aliases, `core.*`, `safe.directory`, …) and the system git configuration | No |
+| Its proxy variables (`http_proxy`, `https_proxy`, `HTTPS_PROXY`, `no_proxy`, `NO_PROXY`, `all_proxy`, `ALL_PROXY`) | Yes, passed through |
+| The absolute entries of its `PATH` | Yes; relative entries are dropped |
+| Any other environment variable, desktop-session ones included | No: the environment is replaced |
+
+Clarion keeps no credential of its own and shows none: no credential is stored, logged or put in a result. git calls the account's helpers as it would for that account's own `git pull`: `get` before a request, `store` after the remote accepted one and `erase` after the remote refused one. So a `store` helper's file may be updated or emptied by a pull, exactly as by the account's own git.
+
+### What a repository can never make run
+
+A project's own configuration, the files it includes, its attributes and its hooks never choose a program a pull runs. Every pull process carries overrides for each setting that can name one, and a repository whose configuration holds a setting no override can beat is refused (`unsafe_config`) before anything is fetched:
+
+- **Overridden on every process:** hooks (`core.hooksPath=/dev/null`), `core.fsmonitor`, `core.sshCommand`, `core.askPass`, `core.alternateRefsCommand`, `diff.external`, automatic `gc` and maintenance, submodule recursion, bundle URIs, signature checks and `merge.autoStash`; every credential helper the repository names is cleared before the account's own are added; every filter driver the repository names (`clean`, `smudge`, `process`) is emptied. The upload program is always `git-upload-pack`, replace objects and lazy fetches are off, and only the https, http, ssh, git and file protocols are allowed.
+- **Refused (`unsafe_config`):** remote helpers and `remote.<name>.vcs`, partial clones and promisor remotes, proxies, `http.*` settings, `credential.*` settings other than helpers (the repository's helpers are cleared instead, as above) and config-defined hooks (`hook.*`) in the repository's own configuration.
+- **Refused (`unsupported_remote`):** a remote whose effective address (after the repository's own `insteadOf` rewrites) is not `https://`, `http://`, `ssh://`, `git://`, scp-style `host:path`, or an absolute or `file://` path inside the allowed roots. `ext::`, `fd::` and `<helper>::` addresses are refused this way.
+- **Refused (`filtered_files`):** an update that changes files which use a content filter, such as Git LFS. The filter is not run.
+
+Each pull process is started as `setsid --wait timeout --kill-after=5 <limit> git …`. `setsid` gives it no controlling terminal, so neither git nor ssh can open `/dev/tty` and prompt, even when the worker was started from a shell.
+
+### Time limits
+
+| Limit | Seconds |
+|---|---|
+| The fetch | 40 |
+| The fast-forward | 15 |
+| Everything up to and including the fast-forward | 55 |
+| Each local git read | 10 |
+| The consistency check after an update that did not finish | 10 |
+| The job (the worker kills it after this) | 85 |
+
+`timeout` stops the whole process group, so `git-remote-http`, `ssh` and `git-upload-pack` stop with git. An http transfer slower than 1,000 bytes a second for 20 seconds is also stopped. These limits live in `config/project-portfolio.php`, not in the environment; the application does not boot when they contradict each other (the fetch and the fast-forward must fit in the 55 seconds, and the pull lease of 120 seconds must outlast the job by at least 10).
+
+### Results
+
+The Project screen shows the last result's sentence and time. Each result is a fixed code with a fixed sentence; no sentence names a path, an address, a node or a user. Only `fetch_failed` and `update_failed` add one line of git's own text, after lines naming keys or tokens are dropped and user names, passwords and query strings are removed from addresses, cut to 200 characters.
+
+- **Done:** `pulled` (with the number of commits), `up_to_date`, `ahead` (local commits not pushed; nothing to pull).
+- **Needs you:** `diverged`: the branch and its upstream both have commits the other lacks. Clarion only fast-forwards; you merge or rebase. The project shows a **Diverged: needs you** badge.
+- **Refused, nothing changed:** `uncommitted_in_way` and `local_file_in_way` (naming up to five files, never one matching the secret patterns), `filtered_files`, `no_upstream`, `no_remote`, `detached`, `unborn`, `operation_in_progress` (a merge, rebase, cherry-pick, revert or bisect), `upstream_gone`, `shallow` (Clarion does not deepen a shallow clone), `directory_missing`, and the check's own `outside_allowed`, `git_outside_allowed` and `relocated`.
+- **Setup needed on this node** (the screen says so): `unreadable`, `not_writable`, `other_owner`, `unsupported_remote`, `unsafe_config`, `git_missing`, `credentials_missing`, `credentials_refused`, `ssh_key_refused`, `unknown_host_key`.
+- **Failed:** `unreachable`, `remote_timeout`, `remote_not_found` (or the account may not read it), `fetch_failed`, `update_failed` (git could not fast-forward, and the repository was found unchanged), `pull_failed`.
+- **Stopped, tried at the next interval:** `busy` (another git program held the repository's lock), `changed_meanwhile` (the branch moved while Clarion checked it), `stopped`.
+- **`interrupted`**: see below.
+
+**Back-off.** The remote and credential failures (`credentials_missing`, `credentials_refused`, `ssh_key_refused`, `unknown_host_key`, `unreachable`, `remote_timeout`, `remote_not_found`, `fetch_failed`) back off: the waits after consecutive failures are 1, 2, 4, 8 and 16 hours, then 24 hours (twice the previous wait each time, starting from the interval, at most 24 hours). The screen shows the next attempt. `busy` and `stopped` leave the count and the wait as they were; any other result resets the count, and a changed remote address starts it again. Pull now tries at once during a back-off, and its failure counts. Every result that does not back off is tried again one interval after its attempt started.
+
+### Interrupted pulls are reported, never repaired
+
+When a fast-forward did not finish (the worker was killed, the time limit hit, a disk or permission error), the result is `interrupted`: "The last pull was interrupted while it updated the branch or files. The repository may need your attention; Clarion will not pull it until it is consistent again." Clarion never resets, checks out or cleans anything to repair it.
+
+When git's fast-forward fails, git's own text decides the result only when git wrote nothing: another program held `index.lock` (`busy`), or git refused before writing (`update_failed`). Every other ending is examined by a consistency check first: no lock file left (`index.lock`, `HEAD.lock`, `packed-refs.lock`, a branch's lock), `HEAD` names a commit, and none of the files the update changes differs from `HEAD` in the index or the work tree. A consistent repository is then reported by where `HEAD` is: at the fetched commit `pulled`, at the old one `update_failed` (or `not_writable` for a permission error), anywhere else `changed_meanwhile`. A repository that is not consistent, or cannot be checked, is `interrupted`. A worker that died during the update is found by the sweep once the pull's lease (120 seconds) lapses.
+
+While a project is marked interrupted, each later attempt (at the interval, or Pull now) runs only the consistency check: no fetch. The mark stays until that check finds the repository consistent, whatever ends the attempt before it (a pause, the switch, a failure). Once it is consistent, the same attempt clears the mark and pulls normally. So after fixing the repository by hand (for example `git status`, then `git merge --abort` or removing a stale lock), press **Pull now**.
+
+### One thing at a time
+
+A pull never runs beside a check of the same project or a description or change-note request reading it, and two pulls of one project never run at once: each takes a lease on the project's row on this node, and the others wait for it. A check that is due while a pull runs is taken by the next sweep after it. A pull that finds the project busy gives its turn back, and the next sweep queues it again.
+
+### Facts and change notes after a pull
+
+A pull writes nothing shared. When it moved the branch or the tracking branch, it makes the project due for a check, so the next minute's check publishes the new last commit and commit counts at once, and the change-note rule writes a note for the pulled commits (at most one an hour, under the shared model limits). Ahead and behind counts changed only by a fetch are shared at most hourly while pulling is on for the node (see [Sharing changes](#how-checks-run)).
+
+Pull state is per node, in unshared columns of `project_portfolio_locations`. It is removed with the project or its row on this node, cleared by a move, and cleared when the project changes between git repository and plain directory (the switch and the next due time are kept).
+
 ## API
 
 All routes are under `/api/clarion-app/project-portfolio`, behind `auth:api`, and scoped to the signed-in user:
@@ -277,6 +393,8 @@ All routes are under `/api/clarion-app/project-portfolio`, behind `auth:api`, an
 | `POST` | `projects/{id}/pause` | Pauses a project's checks. |
 | `POST` | `projects/{id}/resume` | Resumes a project's checks. |
 | `POST` | `projects/{id}/move` | Moves a project to this node. |
+| `PUT` | `projects/{id}/pulling` | Switches pulling on or off for a project on this node (`enabled`, a boolean). |
+| `POST` | `projects/{id}/pull` | Pull now (`202`). Adds nothing while a pull of the project is queued or running. |
 | `DELETE` | `projects/{id}` | Removes a project. |
 | `GET` | `settings/analysis-model` | Shows this node's analysis model, the servers and models to choose from, and the limits. |
 | `PUT` | `settings/analysis-model` | Chooses this node's analysis model (`server_id`, `model`). |
@@ -290,7 +408,9 @@ Each project also carries `latest_change_note`: its newest note (`id`, `text`, `
 
 `GET projects/{id}/change-notes` answers `{ "data": [notes], "meta": { "next_cursor" } }`. Pass `next_cursor` back as `?before=` for the next page; it is `null` on the last page. A cursor that cannot be read answers `422 invalid_cursor` ("That page of change notes could not be found. Reload the project."). Another user's project, a removed project and an unknown id all answer `404`. It works on every node of the owner, whether or not that node holds the project, and it only reads.
 
-Refusals are `{ "reason", "message" }` with a fixed sentence. The operations, the settings, Test and the change-notes listing included, are hidden from the assistant: they have no summary in the generated API document, and both package paths are added to `llm-client.api_denylist`.
+On the node that holds a git project, each project also carries `pull`: `node_enabled`, `enabled`, `interval_minutes`, `state` (`off_node`, `off`, `paused`, `missing`, `interrupted`, `pulling`, `queued`, `never`, or the last result's group: `pulled`, `up_to_date`, `ahead`, `diverged`, `refused`, `failed`, `stopped`), `state_message`, `result` (`code`, `message`, `at`, `needs_setup`, or `null`), `commits`, `ahead`, `behind`, `fetched_at`, `next_attempt_at`, `backing_off` and `can_pull_now`. It is `null` on other nodes and for plain directories. It is read from the row the resource already loads, with no added query. `git.diverged` is true on every node when the shared figures are both above zero, and on the holding node also when its last pull found the branch diverged. The pull switch is refused with `409 pulling_off_node` or `not_git`; Pull now with `pulling_off_node`, `pulling_off`, `paused`, `missing` or `not_git`; both, like the other actions, with `not_on_this_node` or `needs_re_add` on a node that does not hold the project.
+
+Refusals are `{ "reason", "message" }` with a fixed sentence. The operations, the settings, Test, the change-notes listing, the pull switch and Pull now included, are hidden from the assistant: they have no summary in the generated API document, and both package paths are added to `llm-client.api_denylist`.
 
 ## Development
 
@@ -300,4 +420,4 @@ composer test                                                # SQLite in memory
 PROJECT_PORTFOLIO_REAL_DB_STRICT=1 composer test:real-db    # throwaway mariadb:11.8 container (Docker)
 ```
 
-The real-database harness creates its own container, runs the package's and llm-client's migrations in it and destroys it afterwards. Some tests use real git repositories and real filesystem permissions; the mode-000 tests are skipped when the suite runs as root. The model tests send real requests through llm-client to stand-in servers started with `php -S` on local ports; no real model is called.
+The real-database harness creates its own container, runs the package's and llm-client's migrations in it and destroys it afterwards. Some tests use real git repositories and real filesystem permissions; the mode-000 tests are skipped when the suite runs as root. The pull tests use real git, ssh and http: the fast suite starts `/usr/sbin/sshd` unprivileged on 127.0.0.1 (the ssh tests skip with a message naming it when it is absent), `php -S` stand-in remotes, a local TCP listener and a pseudo-terminal through `script`, and needs git 2.40 or newer, `timeout`, util-linux `setsid` (with `--wait`), `script` and `ssh`. The model tests send real requests through llm-client to stand-in servers started with `php -S` on local ports; no real model is called.
