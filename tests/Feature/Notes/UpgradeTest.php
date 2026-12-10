@@ -73,6 +73,7 @@ class UpgradeTest extends TestCase
         file_put_contents($plain.'/README.md', "Survey exports.\n");
         mkdir($plain.'/data');
         file_put_contents($plain.'/data/a.csv', "x,y\n1,2\n");
+        $this->writtenBeforeTheClock($git.'/src/a.php', $git.'/notes/todo.txt', $git.'/.env', $plain.'/README.md', $plain.'/data/a.csv');
 
         $owner = $this->makeUser();
         $gitId = $this->addRepo($this->builder, $git, $owner);
@@ -131,6 +132,7 @@ class UpgradeTest extends TestCase
 
         // Uncommitted work opens the coalescing hour (saved).
         file_put_contents($dir.'/first.txt', "one\n");
+        $this->writtenBeforeTheClock($dir.'/first.txt');
         $this->scanAt(null, $id);
         $opened = $this->locationRow($id);
         $this->assertNotNull($opened['coalesced_publish_at'], 'premise: the hour is open');
@@ -139,6 +141,7 @@ class UpgradeTest extends TestCase
 
         // More uncommitted work inside the hour: held.
         file_put_contents($dir.'/second.txt', "two\n");
+        $this->writtenBeforeTheClock($dir.'/second.txt');
         $at = Carbon::now('UTC')->addMinutes(16)->startOfSecond();
         $this->scanAt($at, $id);
         $this->assertSame($opened['fingerprint'], $this->locationRow($id)['fingerprint'], 'premise: the check was held');
@@ -165,6 +168,7 @@ class UpgradeTest extends TestCase
         file_put_contents($git.'/todo.txt', "later\n");
         $plain = $this->builder->plainDir('legacy-plain');
         file_put_contents($plain.'/README.md', "Survey exports.\n");
+        $this->writtenBeforeTheClock($git.'/src/a.php', $git.'/todo.txt', $plain.'/README.md');
 
         $owner = $this->makeUser();
         $gitId = $this->addRepo($this->builder, $git, $owner);
@@ -196,6 +200,21 @@ class UpgradeTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+
+    /**
+     * Give each fixture file a modification time one minute before the
+     * frozen clock. The scan caps a newer modification time at the clock,
+     * so a file stamped by the wall clock would make what the scan records
+     * depend on when the suite runs relative to the frozen date.
+     */
+    private function writtenBeforeTheClock(string ...$paths): void
+    {
+        $at = Carbon::now('UTC')->subMinute()->getTimestamp();
+        foreach ($paths as $path) {
+            $this->assertTrue(touch($path, $at), 'premise: '.$path.' is stamped');
+        }
+        clearstatcache();
+    }
 
     /** The description columns of $projectId's record. */
     private function descriptionOf(string $projectId): array

@@ -305,12 +305,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/clarion-app/llm-client.git",
-                "reference": "352123890324b8a67962a15ff4653e432dd96908"
+                "reference": "2f95b6ae6161cc96d44833bb9321ff0fd6d21ea5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/clarion-app/llm-client/zipball/352123890324b8a67962a15ff4653e432dd96908",
-                "reference": "352123890324b8a67962a15ff4653e432dd96908",
+                "url": "https://api.github.com/repos/clarion-app/llm-client/zipball/2f95b6ae6161cc96d44833bb9321ff0fd6d21ea5",
+                "reference": "2f95b6ae6161cc96d44833bb9321ff0fd6d21ea5",
                 "shasum": ""
             },
             "require": {
@@ -359,9 +359,9 @@
             "description": "Handles interactions with Large Language Models",
             "support": {
                 "issues": "https://github.com/clarion-app/llm-client/issues",
-                "source": "https://github.com/clarion-app/llm-client/tree/149-one-shot-model-calls"
+                "source": "https://github.com/clarion-app/llm-client/tree/153-portfolio-assistant-access"
             },
-            "time": "2026-12-09T07:59:39+00:00"
+            "time": "2026-12-10T17:21:00+00:00"
         },
         {
             "name": "clarion-app/multichain",
