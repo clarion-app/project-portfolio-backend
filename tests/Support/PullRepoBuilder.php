@@ -1128,9 +1128,14 @@ final class PullRepoBuilder
         $this->controlFiles = [];
         // A pull reads the account's helpers with git started in a fresh
         // temporary directory; with `git-logging` or `git-trace2` as the git
-        // program that read logs under a name derived from that directory.
-        // Such logs name this run root (the account home lies inside it).
-        foreach (array_merge(glob('/tmp/pp-git-logging-*.log') ?: [], glob('/tmp/pp-git-trace2-*.log') ?: []) as $log) {
+        // program, or `timeout-logging` as the timeout program, that read
+        // logs under a name derived from that directory. Such logs name this
+        // run root (the account home lies inside it).
+        foreach (array_merge(
+            glob('/tmp/pp-git-logging-*.log') ?: [],
+            glob('/tmp/pp-git-trace2-*.log') ?: [],
+            glob('/tmp/pp-timeout-logging-*.log') ?: [],
+        ) as $log) {
             if (str_contains((string) @file_get_contents($log, false, null, 0, 4096), $this->root().'/')) {
                 @unlink($log);
             }

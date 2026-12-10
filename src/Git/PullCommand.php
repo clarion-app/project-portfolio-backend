@@ -323,10 +323,13 @@ final class PullCommand
         return $this->kind !== 'audit';
     }
 
-    /** The detection runs before the repository is known: no `--git-dir`/`--work-tree`. */
+    /**
+     * The detection runs before the repository is known, and the account
+     * helper read outside any repository: no `--git-dir`/`--work-tree`.
+     */
     public function needsRepository(): bool
     {
-        return $this->kind !== 'detect';
+        return $this->kind !== 'detect' && $this->kind !== 'account-helpers';
     }
 
     /**

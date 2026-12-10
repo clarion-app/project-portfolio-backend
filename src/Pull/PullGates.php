@@ -26,7 +26,7 @@ final class PullGates
 
     public const STOPPED = 'stopped';
 
-    /** @return array{0: string, 1: ?ProjectLocation} the verdict, and the row when it is ok */
+    /** @return array{0: string, 1: ?ProjectLocation} the verdict, and the row unless it is `release` */
     public static function check(string $nodeId, string $projectId, string $attemptId): array
     {
         $row = ProjectLocation::where('node_id', $nodeId)
@@ -50,7 +50,7 @@ final class PullGates
             || $project->kind !== 'git'
             || ! (bool) $row->pull_enabled
         ) {
-            return [self::STOPPED, null];
+            return [self::STOPPED, $row];
         }
 
         return [self::OK, $row];

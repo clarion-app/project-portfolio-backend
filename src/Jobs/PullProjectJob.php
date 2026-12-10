@@ -30,7 +30,10 @@ use Illuminate\Support\Facades\Log;
  *
  * A failure is logged by its class name only and recorded: `pull_failed`
  * before the update began, and what the consistency check finds after
- * (the row's phase says which, not the pull's own memory).
+ * (the row's phase says which, not the pull's own memory). An interrupted
+ * mark is cleared only once the consistency check found the repository
+ * consistent: an attempt that ends before that (stopped by a gate, or a
+ * failure) records `interrupted` again, with the mark's from/to.
  * Not retried; the job's own timeout lies above the worst case of one pull.
  * It reads and writes no ambient context.
  */
@@ -68,12 +71,18 @@ class PullProjectJob implements ShouldQueue
         }
 
         $puller = null;
+        // An earlier interrupted update whose repository this attempt has
+        // not (yet) found consistent: [from, to], or null.
+        $mark = null;
         try {
             [$gate, $row] = PullGates::check($this->nodeId, $this->projectId, $attempt);
             if ($gate === PullGates::RELEASE) {
                 PullClaims::release($this->nodeId, $this->projectId, $attempt);
 
                 return;
+            }
+            if ($row->pull_interrupted_at !== null) {
+                $mark = [$row->pull_update_from, $row->pull_update_to];
             }
             if ($gate === PullGates::STOPPED) {
                 $outcome = PullOutcome::of('stopped');
@@ -84,8 +93,12 @@ class PullProjectJob implements ShouldQueue
                     'attemptId' => $attempt,
                     'row'       => $row,
                 ]);
-                $outcome = $row->pull_interrupted_at !== null ? $puller->checkInterrupted() : null;
-                $outcome ??= $puller->pull();
+                $outcome = $mark !== null ? $puller->checkInterrupted() : null;
+                if ($outcome === null) {
+                    // Consistent (or never interrupted): the pull may clear the mark.
+                    $mark = null;
+                    $outcome = $puller->pull();
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('project-portfolio: a pull failed', ['exception' => $e::class]);
@@ -97,6 +110,12 @@ class PullProjectJob implements ShouldQueue
             PullClaims::release($this->nodeId, $this->projectId, $attempt);
 
             return;
+        }
+
+        if ($mark !== null && $outcome->code !== 'interrupted') {
+            // Only a check that finds the repository consistent clears the
+            // mark; an attempt that ended before it says interrupted again.
+            $outcome = PullOutcome::interrupted($mark[0], $mark[1], branchMoved: false);
         }
 
         PullResultWriter::write($this->nodeId, $this->projectId, $attempt, $outcome);

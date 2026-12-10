@@ -19,7 +19,9 @@ use Illuminate\Support\Facades\DB;
  *
  * 1. No node id, or pulling switched off for the node: exit.
  * 2. A lapsed pull lease (the worker is gone): `interrupted` when the
- *    update had begun, `pull_failed` when it had not.
+ *    update had begun, `pull_failed` when it had not (but `interrupted`
+ *    again, the mark and its from/to kept, while an earlier interrupted
+ *    update is not yet found consistent).
  * 3. A token queued longer ago than `pull_queued_pending_seconds` is
  *    cleared (its job is lost; a late one finds no token and does nothing).
  * 4. Rows not yet given a pull time get one spread over the interval.
@@ -63,11 +65,16 @@ class PullProjectsCommand extends Command
             ->whereNotNull('pull_attempt_id')
             ->whereNotNull('pull_until')
             ->where('pull_until', '<', $now)
-            ->get(['project_id', 'pull_attempt_id', 'pull_phase', 'pull_started_at']);
+            ->get(['project_id', 'pull_attempt_id', 'pull_phase', 'pull_started_at', 'pull_interrupted_at']);
 
         foreach ($lapsed as $row) {
             $updating = $row->pull_phase === 'updating';
-            $code = $updating ? 'interrupted' : 'pull_failed';
+            // Before the update nothing of this attempt was written: an
+            // earlier interrupted mark, not yet found consistent, stays
+            // (with its from/to, which the check that may clear it needs)
+            // and the result says interrupted again.
+            $marked = $row->pull_interrupted_at !== null;
+            $code = $updating || $marked ? 'interrupted' : 'pull_failed';
             $started = $row->pull_started_at !== null ? Carbon::parse($row->pull_started_at) : $now->copy();
 
             $update = [
@@ -85,9 +92,6 @@ class PullProjectsCommand extends Command
                 // The update had begun: from/to are kept for the check.
                 $update['pull_interrupted_at'] = $now;
                 $update['next_check_at'] = $now;
-            } else {
-                $update['pull_update_from'] = null;
-                $update['pull_update_to'] = null;
             }
 
             DB::table(self::TABLE)

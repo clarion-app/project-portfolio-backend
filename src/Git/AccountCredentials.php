@@ -2,11 +2,6 @@
 
 namespace ClarionApp\ProjectPortfolio\Git;
 
-use Symfony\Component\Process\Exception\ProcessSignaledException;
-use Symfony\Component\Process\Exception\ProcessStartFailedException;
-use Symfony\Component\Process\Exception\ProcessTimedOutException;
-use Symfony\Component\Process\Process;
-
 /**
  * The credential helpers of the account's own global git configuration:
  * exactly the `credential.helper` and `credential.<url>.helper` entries of
@@ -15,9 +10,10 @@ use Symfony\Component\Process\Process;
  * from those files.
  *
  * Each file is read by its own `git config --file <f> --includes -z
- * --get-regexp` in a new, empty working directory outside any repository
- * (so neither a repository's own configuration nor an `includeIf
- * "gitdir:…"` can take part), with a replaced read-only environment.
+ * --get-regexp`, started by `PullRunner` like every pull process, in a
+ * new, empty working directory outside any repository (so neither a
+ * repository's own configuration nor an `includeIf "gitdir:…"` can take
+ * part), with the replaced environment and no helper pairs.
  * A key or value that is not one plain line is dropped.
  */
 final class AccountCredentials
@@ -38,11 +34,6 @@ final class AccountCredentials
             return [];
         }
 
-        $binary = GitRunner::resolveBinary((string) config('project-portfolio.git_binary', 'git'), (string) getenv('PATH'));
-        if ($binary === null) {
-            return [];
-        }
-
         $cwd = sys_get_temp_dir().'/pp-account-read-'.bin2hex(random_bytes(8));
         if (! @mkdir($cwd, 0700) && ! is_dir($cwd)) {
             return [];
@@ -51,7 +42,7 @@ final class AccountCredentials
         try {
             $pairs = [];
             foreach ($files as $file) {
-                foreach (self::read($binary, $file, $home, $cwd) as $pair) {
+                foreach (self::read($file, $home, $cwd) as $pair) {
                     $pairs[] = $pair;
                 }
             }
@@ -63,29 +54,23 @@ final class AccountCredentials
     }
 
     /** @return list<array{0: string, 1: string}> */
-    private static function read(string $binary, string $file, string $home, string $cwd): array
+    private static function read(string $file, string $home, string $cwd): array
     {
-        $command = PullCommand::accountHelpers($file);
-        $process = new Process(
-            array_merge([$binary, $command->subcommand()], $command->args()),
-            $cwd,
-            self::environment($home, $cwd),
-            '',
-            (float) max(1, (int) config('project-portfolio.git_timeout_seconds', 10)),
-        );
-
+        // A pull process like every other (setsid, timeout, the replaced
+        // environment), with no helper pairs of its own and no repository:
+        // run in $cwd with git's search stopped at its parent.
         try {
-            $process->run();
-        } catch (ProcessTimedOutException|ProcessSignaledException|ProcessStartFailedException) {
+            $result = (new PullRunner(null, [], $home))->run(PullCommand::accountHelpers($file), $cwd, null);
+        } catch (GitFailure) {
             return [];
         }
 
-        if ($process->getExitCode() !== 0) {
+        if ($result['exit'] !== 0 || $result['timed_out']) {
             return []; // 1: no helper; anything else: an unreadable file gives none
         }
 
         $pairs = [];
-        foreach (explode("\0", $process->getOutput()) as $entry) {
+        foreach (explode("\0", $result['output']) as $entry) {
             if ($entry === '') {
                 continue;
             }
@@ -106,27 +91,5 @@ final class AccountCredentials
         }
 
         return $pairs;
-    }
-
-    /** The read-only environment: nothing inherited, no global or system configuration, no repository above $cwd. */
-    private static function environment(string $home, string $cwd): array
-    {
-        $env = [];
-        foreach (PullRunner::inheritedNames() as $name) {
-            $env[$name] = false;
-        }
-
-        return array_merge($env, [
-            'PATH'                    => PullRunner::absolutePath(),
-            'HOME'                    => $home,
-            'XDG_CONFIG_HOME'         => $home.'/.config',
-            'GIT_CONFIG_GLOBAL'       => '/dev/null',
-            'GIT_CONFIG_NOSYSTEM'     => '1',
-            'GIT_CEILING_DIRECTORIES' => dirname($cwd),
-            'GIT_OPTIONAL_LOCKS'      => '0',
-            'GIT_TERMINAL_PROMPT'     => '0',
-            'GIT_NO_REPLACE_OBJECTS'  => '1',
-            'LC_ALL'                  => 'C',
-        ]);
     }
 }

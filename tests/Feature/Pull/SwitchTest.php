@@ -134,6 +134,39 @@ class SwitchTest extends TestCase
     }
 
     #[Test]
+    public function the_node_switch_turned_off_while_the_pull_is_in_its_fetch_stops_it_before_the_update(): void
+    {
+        [$dir, $id, $from] = $this->cloneWithCommitWaiting();
+        $this->repos->slowFetch($dir, 0.2);
+        $before = PullSnapshot::take($dir);
+
+        // The node owner turns pulling off for the node (its configuration)
+        // while the fetch runs: the pull changes nothing beyond the fetch
+        // records, and no further pull starts.
+        $during = $this->afterTheFetchStarts($this->repos, $dir, function (): void {
+            config(['project-portfolio.pull_enabled' => false]);
+        });
+        $this->firstPull();
+
+        $this->assertRanDuringThePull($during);
+        $this->assertNotSame([], $this->repos->slowFetchLog($dir), 'premise: the fetch ran');
+        $pull = $this->pullColumns($id);
+        $this->assertSame('stopped', $pull['pull_result']);
+        $this->assertSame(self::pullSentence('stopped'), $pull['pull_message']);
+        $this->assertSame($from, $this->repos->head($dir), 'the branch did not move');
+        PullSnapshot::assertUnchangedBeyondFetch($before, 'origin', 'main', 'nothing changed beyond the fetch records');
+        $this->assertNull($pull['pull_attempt_id'], 'the lease is cleared');
+        $this->assertSame('off_node', $this->shownPull($id)['state']);
+
+        $this->repos->gitLogging($dir);
+        @unlink($this->repos->gitLoggingLog($dir));
+        $this->pullAfter();
+        $this->assertSame(0, DB::table('jobs')->count(), 'no further pull is queued');
+        $this->assertSame([], $this->gitLog($dir, allowEmpty: true), 'no git process ran');
+        $this->assertNoFailedJobs();
+    }
+
+    #[Test]
     public function with_the_node_switch_off_nothing_is_queued_and_both_actions_are_refused(): void
     {
         $bare = $this->repos->bareRemote();

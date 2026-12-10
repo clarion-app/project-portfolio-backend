@@ -100,11 +100,12 @@ final class PullRunner
 
     /**
      * @param list<array{0: string, 1: string}>|null $helpers the account's helper pairs (read from its home when null)
+     * @param string|null                            $home    the account home (`PullSettings::home()` when null)
      */
-    public function __construct(?float $deadline = null, ?array $helpers = null)
+    public function __construct(?float $deadline = null, ?array $helpers = null, ?string $home = null)
     {
         $this->deadline = $deadline;
-        $this->home = PullSettings::home();
+        $this->home = $home ?? PullSettings::home();
         $this->helpers = $helpers ?? AccountCredentials::helpers($this->home);
     }
 
