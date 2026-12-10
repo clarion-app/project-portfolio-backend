@@ -357,6 +357,21 @@ abstract class TestCase extends BaseTestCase
             $table->primary(['node_id', 'project_id']);
         });
 
+        // The per-node settings table, identical to the node settings
+        // migration.
+        Schema::create('project_portfolio_node_settings', function (Blueprint $table) {
+            $table->uuid('node_id')->primary();
+            $table->mediumText('allowed_locations')->nullable();
+            $table->boolean('pull_enabled')->nullable();
+            $table->unsignedInteger('pull_interval_minutes')->nullable();
+            $table->unsignedInteger('scan_interval_minutes')->nullable();
+            $table->unsignedInteger('requests_per_run')->nullable();
+            $table->unsignedInteger('requests_per_day')->nullable();
+            $table->dateTime('changed_at')->nullable();
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
+        });
+
         // The backend's local_nodes (node_id unique, name), declared by hand so
         // the holding node's name can be tested with and without a row.
         Schema::create('local_nodes', function (Blueprint $table) {

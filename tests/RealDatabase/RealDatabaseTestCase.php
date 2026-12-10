@@ -46,6 +46,7 @@ abstract class RealDatabaseTestCase extends BaseTestCase
         'project_portfolio_model_tests',
         'project_portfolio_change_notes',
         'project_portfolio_note_listings',
+        'project_portfolio_node_settings',
     ];
 
     /**
