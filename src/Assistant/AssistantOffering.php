@@ -17,9 +17,10 @@ use Dedoc\Scramble\Support\Generator\Operation;
  * which closes with CLOSING. A mistyped or swapped id, method or path on an
  * allowed route hides that route instead of exposing another.
  *
- * The decision is pinned by tests/Feature/Assistant/AssistantOfferingTest
- * and AssistantIndexTest, whose expectations are literals: changing ALLOWED
- * changes those tests in the same commit.
+ * The decision is pinned by tests/Feature/Assistant/AssistantOfferingTest,
+ * AssistantIndexTest and ExecutionVerdictTest and by ProviderBootTest, whose
+ * expectations are literals: changing ALLOWED or DENYLIST_PATTERNS changes
+ * those tests in the same commit.
  */
 class AssistantOffering
 {
@@ -33,6 +34,31 @@ class AssistantOffering
         ['projectPortfolio.projects.show', 'GET', '/clarion-app/project-portfolio/projects/{id}'],
         ['projectPortfolio.projects.changeNotes', 'GET', '/clarion-app/project-portfolio/projects/{id}/change-notes'],
         ['projectPortfolio.projects.check', 'POST', '/clarion-app/project-portfolio/projects/{id}/check'],
+    ];
+
+    /**
+     * Patterns the provider appends to llm-client's api denylist, in both
+     * path forms (as described, and as served under /api). They reject,
+     * before any HTTP call, the operations that change a project's checks,
+     * pulls or holder, and every analysis model setting, including a call
+     * that reaches one of them through scan now with an unencoded id
+     * (`<uuid>/pause?`). None matches the four offered operations. Rename,
+     * add and remove are left to the route-side refusal: their paths are
+     * those of list and show, which a pattern cannot tell apart.
+     *
+     * @var list<string>
+     */
+    public const DENYLIST_PATTERNS = [
+        '/clarion-app/project-portfolio/projects/*/pause*',
+        '/api/clarion-app/project-portfolio/projects/*/pause*',
+        '/clarion-app/project-portfolio/projects/*/resume*',
+        '/api/clarion-app/project-portfolio/projects/*/resume*',
+        '/clarion-app/project-portfolio/projects/*/pull*',
+        '/api/clarion-app/project-portfolio/projects/*/pull*',
+        '/clarion-app/project-portfolio/projects/*/move*',
+        '/api/clarion-app/project-portfolio/projects/*/move*',
+        '/clarion-app/project-portfolio/settings*',
+        '/api/clarion-app/project-portfolio/settings*',
     ];
 
     public function __invoke(OpenApi $openApi): void

@@ -213,9 +213,12 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
     }
 
     /**
-     * Append the two package patterns to the llm-client api denylist,
-     * keeping the existing entries; register the offering transformer when
-     * Scramble is present.
+     * Register the offering transformer when Scramble is present, and append
+     * AssistantOffering::DENYLIST_PATTERNS to the llm-client api denylist,
+     * keeping the existing entries and adding each pattern once (booting
+     * again, as under config:cache, adds nothing). The patterns name only
+     * the operations the assistant must never reach, so the four offered
+     * ones pass the validator; the route-side refusal covers the rest.
      */
     private function offerToAssistant(): void
     {
@@ -238,10 +241,7 @@ class ProjectPortfolioServiceProvider extends ClarionPackageServiceProvider
         config([
             'llm-client.api_denylist' => array_values(array_unique(array_merge(
                 config('llm-client.api_denylist', []),
-                [
-                    '/clarion-app/project-portfolio*',
-                    '/api/clarion-app/project-portfolio*',
-                ],
+                AssistantOffering::DENYLIST_PATTERNS,
             ))),
         ]);
     }

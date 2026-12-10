@@ -7,12 +7,13 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Tests\Support\PortfolioOperations;
 use Tests\TestCase;
 
 /**
  * R8: the provider merges the package config, guards pure configuration
  * (throwing a RuntimeException that names the offending key), performs no
- * query at boot, and appends the two package patterns to the llm-client
+ * query at boot, and appends the ten package patterns to the llm-client
  * api denylist, keeping the existing entries.
  */
 class ProviderBootTest extends TestCase
@@ -96,12 +97,16 @@ class ProviderBootTest extends TestCase
     }
 
     #[Test]
-    public function the_denylist_gains_the_two_package_patterns_and_keeps_the_existing_entries(): void
+    public function the_denylist_gains_the_ten_package_patterns_and_keeps_the_existing_entries(): void
     {
         $denylist = config('llm-client.api_denylist');
 
-        $this->assertContains('/clarion-app/project-portfolio*', $denylist, 'the bare package pattern');
-        $this->assertContains('/api/clarion-app/project-portfolio*', $denylist, 'the api-prefixed package pattern');
+        foreach (PortfolioOperations::DENYLIST as $pattern) {
+            $this->assertSame(1, count(array_keys($denylist, $pattern, true)), "the package pattern '$pattern' exactly once");
+        }
+        foreach (PortfolioOperations::OLD_WHOLE_PACKAGE_PATTERNS as $pattern) {
+            $this->assertNotContains($pattern, $denylist, "the whole-package pattern '$pattern' is no longer added");
+        }
         $this->assertContains('/existing/pattern*', $denylist, 'the existing entries are kept');
     }
 }
