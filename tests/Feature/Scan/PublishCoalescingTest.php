@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Symfony\Component\Process\Process;
 use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ProjectFixtures;
+use Tests\Support\PullRepoBuilder;
 use Tests\TestCase;
 
 /**
@@ -233,6 +234,47 @@ class PublishCoalescingTest extends TestCase
         $delta = count($bridge->published) - $published;
         $this->assertGreaterThanOrEqual(1, $delta, 'at least one coalescible publish happens over the day');
         $this->assertLessThanOrEqual(24, $delta, 'a project publishes at most one coalescible item per hour (24 a day)');
+    }
+
+    public function test_with_pulling_on_an_ahead_behind_change_from_the_users_own_fetch_is_held_and_published_after_the_hour(): void
+    {
+        $this->assertTrue((bool) config('project-portfolio.pull_enabled'), 'premise: pulling is on for the node (the default)');
+        $repos = new PullRepoBuilder();
+        try {
+            $bridge = $this->enableRecordingBridge();
+            $bare = $repos->bareRemote();
+            $dir = $repos->clone($bare);
+            $pusher = $repos->pusher($bare);
+            $this->allowRoots($repos->root());
+            $this->addAndCheck($dir);
+            $this->assertSame(0, (int) $this->projectRow($this->lastProjectId)['git_behind'], 'premise: behind 0');
+
+            // A coalescible change first, to open the hour.
+            $t1 = Carbon::now('UTC')->addMinutes(20)->startOfSecond();
+            Carbon::setTestNow($t1);
+            file_put_contents($dir.'/work.txt', 'work');
+            touch($dir.'/work.txt', $t1->getTimestamp());
+            $this->runScan();
+            $this->assertNotNull($this->locationRow($this->lastProjectId)['coalesced_publish_at'], 'the coalescible change opens the hour');
+            $published = count($bridge->published);
+
+            // The user's own fetch, 20 minutes later: only behind changes.
+            $repos->pushCommits($pusher, 1);
+            $fetch = $repos->plainGit($dir, ['fetch', '-q', 'origin']);
+            $this->assertTrue($fetch->isSuccessful(), 'premise: the user fetched');
+            Carbon::setTestNow($t1->copy()->addMinutes(20));
+            $this->runScan();
+            $this->assertSame($published, count($bridge->published), 'an ahead/behind-only change inside the hour is held (no item)');
+            $this->assertSame(0, (int) $this->projectRow($this->lastProjectId)['git_behind'], 'the shared figure keeps its old value');
+
+            // The first check at or after the hour publishes it.
+            Carbon::setTestNow($t1->copy()->addMinutes(61));
+            $this->runScan();
+            $this->assertGreaterThan($published, count($bridge->published), 'the held change is published by the first check at or after the hour');
+            $this->assertSame(1, (int) $this->projectRow($this->lastProjectId)['git_behind']);
+        } finally {
+            $repos->cleanup();
+        }
     }
 
     // ------------------------------------------------------------------

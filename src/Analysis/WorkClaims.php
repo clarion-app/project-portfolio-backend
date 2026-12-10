@@ -13,6 +13,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Notes\NoteClaim;
 use ClarionApp\ProjectPortfolio\Notes\NoteNeed;
 use ClarionApp\ProjectPortfolio\Support\LockConflicts;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -42,12 +43,52 @@ use Illuminate\Support\Str;
  * claim back, token included, so it is run again with fresh reads
  * (`LockConflicts::retry()`) rather than leaving the run's link unclaimed
  * until it counts as lost.
+ *
+ * The mark also requires that no pull holds the row (`pull_until` free).
+ * When a pull took it after the candidate read, the mark changes no row
+ * (or, on MariaDB, raises the 1020 above): `CandidateTaken` rolls the
+ * claim back and it is run again, and the candidate queries no longer
+ * offer that project. After ROUNDS such rounds the run ends as `nothing`;
+ * the next run starts normally. Nothing is run again inside a caller's
+ * transaction.
  */
 final class WorkClaims
 {
+    /** Claims tried again after losing their candidate to a pull, before the run ends. */
+    public const ROUNDS = 3;
+
     public static function claim(string $nodeId, string $runId, string $token, CarbonInterface $now): DescriptionClaim|NoteClaim|null
     {
-        return LockConflicts::retry(static fn (): DescriptionClaim|NoteClaim|null => self::attempt($nodeId, $runId, $token, $now));
+        for ($round = 1; $round <= self::ROUNDS; $round++) {
+            try {
+                return LockConflicts::retry(static fn (): DescriptionClaim|NoteClaim|null => self::attempt($nodeId, $runId, $token, $now));
+            } catch (CandidateTaken $e) {
+                if (DB::transactionLevel() > 0) {
+                    throw $e;
+                }
+            }
+        }
+
+        return LockConflicts::retry(static fn (): null => self::endWithNothing($nodeId, $runId, $token, $now));
+    }
+
+    /**
+     * Every round lost its candidate to a pull: the job the lane waits for
+     * consumes its token and ends the run as `nothing`.
+     */
+    private static function endWithNothing(string $nodeId, string $runId, string $token, CarbonInterface $now): null
+    {
+        return DescribeLane::decide($nodeId, static function (DescribeLane $lane) use ($runId, $token, $now): null {
+            if ($lane->run_id !== $runId || $lane->run_ended_at !== null || $lane->queued_token === null
+                || $lane->queued_token !== $token) {
+                return null;
+            }
+
+            $lane->queued_token = null;
+            $lane->queued_at = null;
+
+            return self::end($lane, AnalysisDispatcher::END_NOTHING, $now);
+        });
     }
 
     private static function attempt(string $nodeId, string $runId, string $token, CarbonInterface $now): DescriptionClaim|NoteClaim|null
@@ -111,12 +152,16 @@ final class WorkClaims
             ]);
             $lane->save();
 
-            ProjectLocation::query()
+            $marked = ProjectLocation::query()
                 ->where('node_id', $nodeId)
                 ->where('project_id', (string) $project->id)
+                ->where(static fn ($q) => $q->whereNull('pull_until')->orWhere('pull_until', '<', $now))
                 ->update($isNote
                     ? ['note_attempt_id' => $attemptId, 'note_attempted_at' => $now]
                     : ['describe_attempt_id' => $attemptId, 'describe_attempted_at' => $now]);
+            if ($marked === 0) {
+                throw new CandidateTaken();
+            }
 
             DescriptionRequest::query()->create([
                 'node_id'    => $nodeId,

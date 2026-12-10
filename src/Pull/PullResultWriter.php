@@ -4,6 +4,8 @@ namespace ClarionApp\ProjectPortfolio\Pull;
 
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use ClarionApp\ProjectPortfolio\Models\Project;
+use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Support\TextCut;
 use Illuminate\Support\Facades\DB;
 
@@ -11,8 +13,10 @@ use Illuminate\Support\Facades\DB;
  * The pull's writes to its location row. Each is one transaction whose
  * first statement locks the row, fenced on the attempt id: a row that is
  * gone (removed, moved away) or now carries another attempt is left alone
- * and the result is discarded. Never writes the project record, never
- * broadcasts.
+ * and the result is discarded. A result is also discarded, and the lease
+ * given back, when the project is no longer held here (`PullGates::
+ * heldHere()`, the project read after the row's lock). Never writes the
+ * project record, never broadcasts.
  */
 final class PullResultWriter
 {
@@ -85,6 +89,11 @@ final class PullResultWriter
         return DB::transaction(static function () use ($nodeId, $projectId, $attemptId, $outcome): bool {
             $row = self::lockedRow($nodeId, $projectId);
             if ($row === null || $row->pull_attempt_id !== $attemptId) {
+                return false;
+            }
+            if (! self::stillHeld($nodeId, $projectId, $row)) {
+                PullClaims::release($nodeId, $projectId, $attemptId);
+
                 return false;
             }
 
@@ -170,6 +179,25 @@ final class PullResultWriter
             ->where('node_id', $nodeId)
             ->where('project_id', $projectId)
             ->lockForUpdate()
-            ->first(['pull_attempt_id', 'pull_started_at', 'pull_failures', 'pull_remote_key']);
+            ->first(['pull_attempt_id', 'pull_started_at', 'pull_failures', 'pull_remote_key', 'path', 'holder_epoch']);
+    }
+
+    /** The project is live and still held here through the locked row (a plain read, after the lock). */
+    private static function stillHeld(string $nodeId, string $projectId, object $row): bool
+    {
+        $project = Project::withTrashed()->where('id', $projectId)->first();
+        if ($project === null || $project->trashed()) {
+            return false;
+        }
+
+        $location = new ProjectLocation();
+        $location->setRawAttributes([
+            'node_id'      => $nodeId,
+            'project_id'   => $projectId,
+            'path'         => $row->path,
+            'holder_epoch' => $row->holder_epoch,
+        ]);
+
+        return PullGates::heldHere($project, $location, $nodeId);
     }
 }

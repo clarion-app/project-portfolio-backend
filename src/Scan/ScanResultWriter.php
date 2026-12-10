@@ -8,6 +8,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
 use ClarionApp\ProjectPortfolio\Notes\NoteListingCodec;
+use ClarionApp\ProjectPortfolio\Pull\PullSettings;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Carbon;
@@ -110,6 +111,11 @@ final class ScanResultWriter
             }
 
             // A successful check.
+            if ($record->kind !== null && $record->kind !== $outcome->kind) {
+                // A kind change: no earlier pull state is shown again.
+                self::clearPullHistory($row);
+            }
+
             $reassert = false;
             if ($verdict === HoldingVerdict::HoldsStale) {
                 // The record moved on: reassert from this node's row
@@ -309,8 +315,9 @@ final class ScanResultWriter
      * coalescible when the check is not a first check and either the
      * project is plain (any listing change) or it is git with HEAD and
      * branch unchanged (with HEAD and branch fixed, every other bridged
-     * value is determined by the uncommitted part and the commit counts,
-     * which are the coalescible fields). A missing flip, a kind change,
+     * value is determined by the uncommitted part, the commit counts and,
+     * while pulling is on for the node, ahead/behind, which are the
+     * coalescible fields). A missing flip, a kind change,
      * a new HEAD or a different branch is never coalescible. True only
      * when there is a difference (a check with no change is not one).
      */
@@ -343,9 +350,40 @@ final class ScanResultWriter
         // And there is a difference: the uncommitted part (the
         // fingerprint) or the commit counts (which age out of their
         // windows between checks).
-        return $row->fingerprint !== $outcome->fingerprint
+        if ($row->fingerprint !== $outcome->fingerprint
             || $record->git_commits_7d !== $outcome->gitCommits7d
-            || $record->git_commits_30d !== $outcome->gitCommits30d;
+            || $record->git_commits_30d !== $outcome->gitCommits30d) {
+            return true;
+        }
+
+        // While pulling is on for the node, ahead/behind changed only by a
+        // fetch (the pull's or the user's own) is held too; with it off,
+        // such a change is shared at once.
+        return PullSettings::nodeEnabled()
+            && (self::count($record->git_ahead) !== $outcome->gitAhead
+                || self::count($record->git_behind) !== $outcome->gitBehind);
+    }
+
+    private static function count(mixed $value): ?int
+    {
+        return $value === null ? null : (int) $value;
+    }
+
+    /**
+     * Forget the pull history of a project whose kind changed (git ↔
+     * plain): every result column, the failures, the interrupted mark and
+     * the commits it named. The switch and the due time are kept.
+     */
+    private static function clearPullHistory(ProjectLocation $row): void
+    {
+        foreach ([
+            'pull_result', 'pull_message', 'pull_result_at', 'pull_commits',
+            'pull_ahead', 'pull_behind', 'pull_fetched_at', 'pull_remote_key',
+            'pull_interrupted_at', 'pull_update_from', 'pull_update_to',
+        ] as $column) {
+            $row->{$column} = null;
+        }
+        $row->pull_failures = 0;
     }
 
     /**

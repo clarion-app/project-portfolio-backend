@@ -323,6 +323,9 @@ class Puller
         }
 
         [$gate] = PullGates::check($this->nodeId, $this->projectId, $this->attemptId);
+        if ($gate === PullGates::RELEASE) {
+            return PullOutcome::released();
+        }
         if ($gate !== PullGates::OK) {
             return $this->fetched->withCode('stopped');
         }

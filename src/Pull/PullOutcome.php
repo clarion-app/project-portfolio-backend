@@ -8,7 +8,9 @@ namespace ClarionApp\ProjectPortfolio\Pull;
  * fetch succeeded (so the fetch figures, the fetch time and the remote key
  * are stored), whether the branch or the tracking ref moved (so the scan
  * checks the project at once), and, for an interrupted update, the commits
- * it moved between.
+ * it moved between. A released outcome is no result at all: the project
+ * is no longer held here, so the lease is given back and nothing is
+ * written.
  */
 final class PullOutcome
 {
@@ -27,7 +29,14 @@ final class PullOutcome
         public readonly bool $trackingMoved = false,
         public readonly ?string $from = null,
         public readonly ?string $to = null,
+        public readonly bool $released = false,
     ) {
+    }
+
+    /** No result: the project is no longer held here (moved away or removed). */
+    public static function released(): self
+    {
+        return new self('stopped', released: true);
     }
 
     /**

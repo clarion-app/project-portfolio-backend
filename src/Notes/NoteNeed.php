@@ -113,7 +113,8 @@ final class NoteNeed
     /**
      * One page of this node's note candidates, in the run's order, with
      * their sort keys: `project_id`, `attempted` (0 never, 1 tried),
-     * `attempted_at`, `waiting_since`.
+     * `attempted_at`, `waiting_since`. A project a pull holds (live
+     * `pull_until`) is not a candidate: its directory may be changing.
      *
      * @return list<array{project_id: string, attempted: int, attempted_at: ?string, waiting_since: ?string}>
      */
@@ -131,6 +132,7 @@ final class NoteNeed
                 $join->on('p.id', '=', 'l.project_id')->whereNull('p.deleted_at');
             })
             ->where('l.node_id', $nodeId)
+            ->where(static fn ($q) => $q->whereNull('l.pull_until')->orWhere('l.pull_until', '<', $now))
             ->where('p.paused', false)
             ->where('p.missing', false)
             ->whereNotNull('l.note_base_fingerprint')

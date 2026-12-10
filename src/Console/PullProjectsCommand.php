@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use ClarionApp\ProjectPortfolio\Pull\PullDispatcher;
 use ClarionApp\ProjectPortfolio\Pull\PullReasons;
 use ClarionApp\ProjectPortfolio\Pull\PullSettings;
+use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use ClarionApp\ProjectPortfolio\Support\TextCut;
 use Illuminate\Console\Command;
@@ -134,7 +135,8 @@ class PullProjectsCommand extends Command
 
     /**
      * Steps 5-6: this node's rows of live, not paused, not missing git
-     * projects with pulling switched on, no queued token and no live
+     * projects held here (the record names this node and this row's
+     * location), with pulling switched on, no queued token and no live
      * lease, that were asked to pull now or are due. Pull now first, then
      * the longest waiting; at most `pull_per_run`, and never more than
      * `pull_in_flight` queued or running at once.
@@ -154,11 +156,13 @@ class PullProjectsCommand extends Command
             return [];
         }
 
-        return DB::table(self::TABLE.' as l')
+        $chosen = [];
+        $rows = DB::table(self::TABLE.' as l')
             ->join('project_portfolio_projects as p', static function ($join): void {
                 $join->on('p.id', '=', 'l.project_id')->whereNull('p.deleted_at');
             })
             ->where('l.node_id', $nodeId)
+            ->where('p.node_id', $nodeId)
             ->where('p.paused', false)
             ->where('p.missing', false)
             ->where('p.kind', 'git')
@@ -169,9 +173,20 @@ class PullProjectsCommand extends Command
             ->orderByRaw('l.pull_requested_at IS NULL')
             ->orderBy('l.pull_next_at')
             ->orderBy('l.project_id')
-            ->limit($limit)
-            ->pluck('l.project_id')
-            ->map(static fn ($id): string => (string) $id)
-            ->all();
+            ->select(['l.project_id', 'l.path', 'p.location_key'])
+            ->cursor();
+
+        foreach ($rows as $row) {
+            // Held here: the record names this node and this row's location.
+            if ((string) $row->location_key !== LocationKey::for($nodeId, (string) $row->path)) {
+                continue;
+            }
+            $chosen[] = (string) $row->project_id;
+            if (count($chosen) >= $limit) {
+                break;
+            }
+        }
+
+        return $chosen;
     }
 }

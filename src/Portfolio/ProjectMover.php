@@ -77,11 +77,19 @@ final class ProjectMover
             return DB::transaction(static function () use ($nodeId, $userId, $projectId, $realPath, $pathHash, $hasOwnRow): Project {
                 [$own, $record] = self::lockRows($nodeId, $userId, $projectId, $hasOwnRow);
 
+                // A move to another directory on this node keeps the
+                // project's pull switch; a move from another node starts
+                // with pulling on. No other pull state is carried: it
+                // described the old directory.
+                $pullEnabled = true;
                 if ($own !== null) {
                     $verdict = Holding::verdict($record, $own, $nodeId);
                     $holds = $verdict === HoldingVerdict::Holds || $verdict === HoldingVerdict::HoldsStale;
                     if ($holds && $own->path_hash === $pathHash) {
                         throw new ActionRefusal('already_held_here');
+                    }
+                    if ($holds) {
+                        $pullEnabled = (bool) $own->pull_enabled;
                     }
 
                     $own->delete();
@@ -119,6 +127,7 @@ final class ProjectMover
                     // new holder writes no note within the hour of a note
                     // the old holder wrote that has not reached it yet.
                     'note_hour_from'     => now(),
+                    'pull_enabled'       => $pullEnabled,
                 ]);
                 $location->save();
 

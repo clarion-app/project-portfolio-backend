@@ -24,7 +24,9 @@ use Illuminate\Support\Facades\Log;
  * project was busy: the sweep queues it again) and otherwise does nothing
  * (a repeated delivery). After the claim: the database gates, then, while
  * an earlier update is marked interrupted, the consistency check alone
- * (no fetch), then the pull, then its one result write.
+ * (no fetch), then the pull, then its one result write. A project found
+ * no longer held here, after the claim or just before the update, gets
+ * its lease back and no result.
  *
  * A failure is logged by its class name only and recorded: `pull_failed`
  * before the update began, and what the consistency check finds after
@@ -89,6 +91,12 @@ class PullProjectJob implements ShouldQueue
             Log::warning('project-portfolio: a pull failed', ['exception' => $e::class]);
 
             $outcome = $this->afterFailure($puller, $attempt);
+        }
+
+        if ($outcome->released) {
+            PullClaims::release($this->nodeId, $this->projectId, $attempt);
+
+            return;
         }
 
         PullResultWriter::write($this->nodeId, $this->projectId, $attempt, $outcome);
