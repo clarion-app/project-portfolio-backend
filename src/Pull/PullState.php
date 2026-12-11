@@ -47,9 +47,11 @@ final class PullState
         $nodeEnabled = $settings->pullEnabled;
         $enabled = (bool) $row->pull_enabled;
         $state = self::state($project, $row, $nodeEnabled, $enabled, $now);
+        // When the project is next due under the interval in effect.
+        $nextAt = PullDue::at($row->pull_next_at, $row->pull_started_at, (int) $row->pull_failures, $settings->pullIntervalMinutes);
         $backingOff = (int) $row->pull_failures > 0
-            && $row->pull_next_at !== null
-            && $row->pull_next_at->greaterThan($now);
+            && $nextAt !== null
+            && $nextAt->greaterThan($now);
         $result = $row->pull_result;
 
         return [
@@ -68,7 +70,7 @@ final class PullState
             'ahead'            => self::count($row->pull_ahead),
             'behind'           => self::count($row->pull_behind),
             'fetched_at'       => self::time($row->pull_fetched_at),
-            'next_attempt_at'  => ($state === 'off_node' || $state === 'off') ? null : self::time($row->pull_next_at),
+            'next_attempt_at'  => ($state === 'off_node' || $state === 'off') ? null : self::time($nextAt),
             'backing_off'      => $backingOff,
             'can_pull_now'     => ! in_array($state, self::NO_PULL_NOW, true),
         ];

@@ -7,6 +7,7 @@ use ClarionApp\Backend\Models\User;
 use ClarionApp\LlmClient\Models\Server;
 use ClarionApp\ProjectPortfolio\Notes\NoteFingerprint;
 use ClarionApp\ProjectPortfolio\Notes\NoteListingCodec;
+use ClarionApp\ProjectPortfolio\Scan\SecretPatterns;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Log\Events\MessageLogged;
@@ -302,8 +303,8 @@ class ChangeNoteLengthTest extends RealDatabaseTestCase
         $this->assertSame('git', $this->location($id)->note_base_kind, 'premise: a git starting point');
 
         // The repository becomes a plain directory of 4,000 files, each at
-        // the end of six directories of its own, every name 250 random
-        // bytes: nothing in the listing compresses.
+        // the end of six directories of its own, every name 250 bytes,
+        // all but the first random: nothing in the listing compresses.
         $this->removeTree($dir.'/.git');
         $paths = [];
         for ($i = 0; $i < 4000; $i++) {
@@ -316,6 +317,7 @@ class ChangeNoteLengthTest extends RealDatabaseTestCase
             touch($dir.'/'.$path);
             $paths[] = $path;
         }
+        $this->assertSame([], array_values(array_filter($paths, SecretPatterns::matches(...))), 'premise: no name is a secret pattern');
         $this->assertGreaterThan(
             NoteListingCodec::MAX_ENCODED_BYTES,
             intdiv(strlen((string) gzdeflate(implode("\n", $paths))) + 2, 3) * 4,
@@ -556,10 +558,17 @@ class ChangeNoteLengthTest extends RealDatabaseTestCase
         return $files;
     }
 
-    /** $length random bytes usable in a file name: no NUL, slash, dot or newline. */
+    /**
+     * A $length-byte file name: "n" and then random bytes with no NUL,
+     * slash, dot, newline or backslash. The fixed first byte and the
+     * missing dot and backslash keep every name clear of the scan's secret
+     * patterns (an "id_" or "credentials" prefix, any case, would leave the
+     * file out of the listing, and the post-filter splits names on a
+     * backslash), so the file count does not depend on chance.
+     */
     private static function randomName(int $length): string
     {
-        return strtr(random_bytes($length), "\0/.\n", 'abcd');
+        return 'n'.strtr(random_bytes($length - 1), "\0/.\n\\", 'abcde');
     }
 
     private function removeTree(string $path): void

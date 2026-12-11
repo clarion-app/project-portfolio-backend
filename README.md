@@ -16,19 +16,21 @@ Each project can also get a short description, about 80 words, written by a lang
 
 ## Configuration
 
+Six of these variables are only **defaults for the Settings screen** (marked *screen* below): a value saved for the node on **Project Portfolio → Settings → Node settings** takes their place, one setting at a time. See [Node settings](#node-settings). The node never needs them; a fresh node can be set up entirely on the screen.
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `PROJECT_PORTFOLIO_ALLOWED_ROOTS` | empty | A `:`-separated list of directories that projects may live under. Each entry is resolved with `realpath`. While the list is empty, nothing can be added on this node. |
-| `PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES` | `15` | How often each project is checked. |
+| `PROJECT_PORTFOLIO_ALLOWED_ROOTS` | empty | *Screen: Allowed locations.* A `:`-separated list of directories that projects may live under. Each entry is resolved with `realpath`. While no allowed location exists as a directory, nothing can be added on this node. |
+| `PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES` | `15` | *Screen: a whole number from 1 to 525,600.* How often each project is checked. |
 | `PROJECT_PORTFOLIO_GIT_BINARY` | `git` | The git program used by the checks. |
-| `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN` | `20` | The most model requests one run may send, descriptions and change notes together. A run starts at most once a minute. |
-| `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY` | `200` | The most model requests the node may send in any rolling 24 hours, descriptions and change notes together. |
-| `PROJECT_PORTFOLIO_PULL_ENABLED` | on | Pulling on this node. Only `false`, `0`, `off` or `no` (any case) turn it off; anything else, unset included, leaves it on. |
-| `PROJECT_PORTFOLIO_PULL_INTERVAL_MINUTES` | `60` | The shortest time between two scheduled pulls of one project. Values below 60 are used as 60. |
+| `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN` | `20` | *Screen ("Model requests per run"): a whole number from 0 to 1,000,000.* The most model requests one run may send, descriptions and change notes together. A run starts at most once a minute. |
+| `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY` | `200` | *Screen ("Model requests per day"): a whole number from 0 to 1,000,000.* The most model requests the node may send in any rolling 24 hours, descriptions and change notes together. |
+| `PROJECT_PORTFOLIO_PULL_ENABLED` | on | *Screen: on or off.* Pulling on this node. Only `false`, `0`, `off` or `no` (any case) turn it off; anything else, unset included, leaves it on. |
+| `PROJECT_PORTFOLIO_PULL_INTERVAL_MINUTES` | `60` | *Screen: a whole number from 60 to 525,600.* The shortest time between two scheduled pulls of one project. Values below 60 are used as 60. |
 | `PROJECT_PORTFOLIO_PULL_USE_SSH_AGENT` | on | Whether pulls pass the queue worker's `SSH_AUTH_SOCK` to ssh. Off removes it. Read like the switch above. |
 | `PROJECT_PORTFOLIO_SSH_BINARY` | `ssh` | The ssh program pulls start: a path, or a name looked up in the absolute entries of the worker's `PATH`. |
 
-The two limits kept their names when change notes were added, so existing configuration still applies; they now count both kinds of request. Both must be whole numbers of at least 0; anything else stops the application from booting with a message naming the key. `0` in either turns descriptions and change notes off on the node. Run `php artisan config:clear` (or `config:cache`) after changing them. The pull interval must be a whole number of at least 1, or the application does not boot; the pull switch is read on every sweep, job, action and screen, so turning it off needs no restart beyond clearing the config cache.
+The two limits kept their names when change notes were added, so existing configuration still applies; they now count both kinds of request. Both must be whole numbers of at least 0; anything else stops the application from booting with a message naming the key. `0` in either turns descriptions and change notes off on the node. The pull interval must be a whole number of at least 1, or the application does not boot. These start-up checks apply to the environment values only, whatever is saved on the screen: a saved value never stops the application from booting, and an invalid environment value still does. After changing an environment value, run `php artisan config:clear` (or `config:cache`) as before. A value saved on the screen needs neither, nor a `queue:restart`: every sweep, job, action and screen reads the settings in effect afresh, so a save applies by the next scheduled run.
 
 **Requirements:**
 
@@ -37,7 +39,7 @@ The two limits kept their names when change notes were added, so existing config
 - For pulling: GNU `timeout`, util-linux `setsid` (with `--wait`) and, for ssh remotes, OpenSSH `ssh`. Without one of them a pull answers `git_missing` and changes nothing; checks are not affected.
 - The operating system account that runs the scheduler and the queue worker needs **read** access to every project. Checks want no write access. Pulling does, for the **queue worker's** account only; see [Setting up a node for pulling](#setting-up-a-node-for-pulling). Without it a project's pulls answer `not_writable` and its checks go on as before.
 - The add request checks readability under the web server's account. That check is only advisory: when the background account cannot read the directory, the first check shows the project's `unreadable` error.
-- Do not put allowed roots on network mounts that can hang. A check that hangs is stopped at its time limit, but it holds up that minute's run.
+- Do not put allowed locations on network mounts that can hang. A check that hangs is stopped at its time limit, but it holds up that minute's run.
 
 **Deployment:** run the migration on every node before adding projects on any of them. The project record is shared between nodes through the MultiChain bridge.
 
@@ -48,6 +50,58 @@ The two limits kept their names when change notes were added, so existing config
 Upgrading causes no burst of requests. Each existing project gets its starting point from its next check, silently: no note is written for its past history, and nothing is sent until the project changes after that check.
 
 **Upgrading to pulling:** run the package migration on **every** node before deploying the new code to **any** of them, as for the earlier upgrades. The migration (`2026_12_11_000001_add_git_pull`) adds 21 columns and an index to `project_portfolio_locations`, all of them per-node state that is never shared; no shared table or column changes. It is additive: running it twice changes nothing. Every existing git project starts with pulling **on**, so set up the worker's account (below), or set `PROJECT_PORTFOLIO_PULL_ENABLED=false`, before deploying. The first pulls are spread over the first interval (an hour by default), not all at once.
+
+**Upgrading to node settings:** run the package migration on **this** node before deploying the new code to it, then `php artisan queue:restart`. The migration (`2026_12_12_000001_add_node_settings`) adds one per-node table, `project_portfolio_node_settings`, that is never shared, so nodes can be upgraded in any order. It is additive: running it twice changes nothing. No `llm-client:reindex` is needed (the assistant is offered nothing new). With nothing saved, every setting keeps its environment value or default and the node decides exactly as before, with one difference: a shortened environment scan or pull interval now applies, after the restart, to projects already scheduled at once (each is due no later than its last check, or the start of its last pull attempt, plus the interval in effect), where before they waited out their old schedule. The node switch `pull_enabled` on the Settings screen (pulling for the whole node) and the per-project `pull_enabled` on the Project screen are different switches; a project is pulled only while both are on.
+
+## Node settings
+
+**Project Portfolio → Settings** (`/clarion-app/project-portfolio/settings`) has a **Node settings** section below the analysis model, with three parts: **Allowed locations**, **Pulling** (the node switch and the pull interval) and **Checks and model requests** (the scan interval and the two model request limits). They belong to the node, not to a user: any signed-in user of the node sees and changes the node's one set, and each node keeps its own (the table `project_portfolio_node_settings` is never shared).
+
+**Which value is in effect.** For each of the six, separately: the value saved on the screen when there is one, else the environment value, else the built-in default (no allowed location, pulling on, 60, 15, 20, 200). The screen shows each value in effect with its source, "Set on this screen" or "From the node's configuration". **Reset** next to a saved setting clears it, and the environment value or default applies again. A saved value changed outside Clarion so that it breaks its rule is ignored, as if not saved, and left as it is. Every sweep, job, action and screen reads the values in effect afresh, so a save or reset applies by the next scheduled run, with no restart and no `config:clear`. A shortened scan or pull interval also applies to projects already scheduled: each is due no later than its last check, or the start of its last pull attempt, plus the interval in effect (after pull failures, plus the back-off under that interval). A lengthened one applies from each project's next check or pull.
+
+**Rules.** Pull interval 60 to 525,600 minutes; scan interval 1 to 525,600; model requests per run and per day 0 to 1,000,000 (`0` turns descriptions and change notes off). A value outside its rule, a fraction, a sign or anything that is not a whole number is refused with that setting's sentence and nothing changes. The environment start-up checks (see [Configuration](#configuration)) are unchanged and read only the environment: a saved value never stops the application from booting, and it does not excuse an invalid environment value.
+
+**Allowed locations** are added and removed one at a time:
+
+- **The first change copies the configured list.** While the list comes from `PROJECT_PORTFOLIO_ALLOWED_ROOTS`, the first add or remove saves the configured entries as they are read today (split on `:`, trimmed, relative and empty entries dropped; runs of `/` collapsed, a trailing `/` and duplicates dropped) with that one change applied, so no configured location is lost. From then on the environment value is ignored for locations until **Reset**. When a configured entry cannot be saved (more than 100 entries, or one longer than 4,096 bytes, not valid UTF-8 or holding a control character), the first change is refused with `configured_locations_unsavable`; correct the configuration first.
+- **A typed location** is trimmed of surrounding spaces, runs of `/` are collapsed and a trailing `/` is dropped. It must then begin with `/`, be valid UTF-8 without control characters, have no `.` or `..` part, be at most 4,096 bytes and not be listed already. At most 100 can be saved.
+- **Not found is accepted.** A location that does not exist yet, or is not a directory, is saved and shown as "Not found on this node" or "Not a directory on this node". It allows nothing until it exists as a directory, then allows the paths beneath it with no further step. Projects can be added only while at least one allowed location exists as a directory. Containment is decided exactly as before: resolved with `realpath` when used, the path equal to or beneath it, through a symlinked location, never by a shared name prefix.
+- **The whole disk needs confirming.** `/`, or a location that resolves to `/`, is refused with `confirm_whole_disk` until it is sent again with `confirm_whole_disk: true`; the screen asks "Allow the whole disk?" first.
+- **Removal shows its count first.** Before removing, the screen shows how many of this node's projects (every user's, paused ones included) lie under that location and under no other one left in the list. Removing changes no project: those projects keep their records and their next check answers `outside_allowed`. Removing the last location leaves an empty saved list (nothing allowed) until Reset.
+- Each location is identified in the API by `key`, the sha256 of the entry, so no path travels in a URL. Two adds or removes at the same moment both apply.
+
+**Without a node id** the screen shows the values from configuration with the setup sentence, and every change answers `422 node_not_configured`.
+
+**Refusals** are `422 { "reason", "message" }`:
+
+| Reason | Sentence |
+|---|---|
+| `node_not_configured` | This node has no node id yet, so its portfolio settings cannot be changed here. The node owner must finish the node's setup. |
+| `pull_enabled_invalid` | Choose whether pulling is on or off. |
+| `pull_interval_invalid` | The pull interval must be a whole number of minutes from 60 to 525,600. |
+| `scan_interval_invalid` | The scan interval must be a whole number of minutes from 1 to 525,600. |
+| `requests_per_run_invalid` | Model requests per run must be a whole number from 0 to 1,000,000. |
+| `requests_per_day_invalid` | Model requests per day must be a whole number from 0 to 1,000,000. |
+| `location_invalid` | Enter the full path of a directory, starting with a slash, with no single-dot or double-dot parts and no control characters, at most 4,096 bytes. |
+| `location_listed` | That location is already in the list. |
+| `too_many_locations` | At most 100 allowed locations can be saved on this node. |
+| `confirm_whole_disk` | This location is the root directory, so it allows the whole disk. Confirm to save it. |
+| `configured_locations_unsavable` | A location in the node's configuration cannot be saved here. The node owner must correct the node's configuration first. |
+| `location_not_listed` | That location is no longer in the list. |
+
+A setting name the API does not know answers `404` (`405` for `PUT settings/node/allowed_locations`, and for `PUT` or `DELETE settings/node/allowed-locations`).
+
+**Sentences that changed with node settings** (codes unchanged):
+
+| Code | Sentence |
+|---|---|
+| `no_allowed_locations` (add, move) | No allowed location on this node exists yet. Add one under Allowed locations on the Portfolio settings screen before adding projects. |
+| `outside_allowed` (add, move) | That path lies outside the locations this node allows. They are listed under Allowed locations on the Portfolio settings screen. |
+| `off_node` pull state, `409 pulling_off_node` | Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen. |
+
+The two `limits_zero` sentences are in the Summary pending tables below. The analysis model section's limits line now says the limits "are changed under Node settings below".
+
+The git and ssh programs and the ssh agent switch stay environment-only and are not on the screen. None of the six node settings operations is offered to the assistant (see [What the assistant may do](#what-the-assistant-may-do)).
 
 ## How checks run
 
@@ -108,7 +162,7 @@ Choose only servers you trust. The project's material is sent to the chosen serv
 
 ### When descriptions are written
 
-`project-portfolio:describe` is scheduled every minute. It only decides and queues; it reads no project and calls no model. When the node has a ready model and something to describe, it starts a run. The run is a chain of `DescribeProjectJob`s, one model request each, one after another, at most `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN` of them. A new run starts only after the previous one has ended.
+`project-portfolio:describe` is scheduled every minute. It only decides and queues; it reads no project and calls no model. When the node has a ready model and something to describe, it starts a run. The run is a chain of `DescribeProjectJob`s, one model request each, one after another, at most the node's model requests per run (Settings screen, else `PROJECT_PORTFOLIO_DESCRIBE_PER_RUN`) of them. A new run starts only after the previous one has ended.
 
 A project held by this node is described when:
 
@@ -140,9 +194,9 @@ Each part is placed between markers carrying a random code, so the material cann
 
 ### Limits and failures
 
-Descriptions and change notes share these limits, the back-off and the one-request-at-a-time rule (see [Change notes](#change-notes)). Every attempt that may have reached the server counts towards `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY`, including one that failed because the server could not be reached, timed out or answered with an error. Requests refused before sending (a spending limit or an invalid request) do not count.
+Descriptions and change notes share these limits, the back-off and the one-request-at-a-time rule (see [Change notes](#change-notes)). Every attempt that may have reached the server counts towards the node's model requests per day (Settings screen, else `PROJECT_PORTFOLIO_DESCRIBE_PER_DAY`), including one that failed because the server could not be reached, timed out or answered with an error. Requests refused before sending (a spending limit or an invalid request) do not count.
 
-- **Server failure** (unreachable, timed out, an error answer): the run ends and the node pauses all model requests, descriptions and change notes, for one scan interval (`PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES`). A server that is down therefore uses at most one request of the daily limit per scan interval. The project shows the assistant's failure sentence and is tried again after its next check.
+- **Server failure** (unreachable, timed out, an error answer): the run ends and the node pauses all model requests, descriptions and change notes, for one scan interval (the one in effect: Settings screen, else `PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES`). A server that is down therefore uses at most one request of the daily limit per scan interval. The project shows the assistant's failure sentence and is tried again after its next check.
 - **Server removed** from the assistant: the run ends and nothing more is sent until another server is chosen.
 - **Spending limit or invalid request** for an owner: that owner's projects are skipped for the rest of the run.
 - **No usable text:** the project is marked failed; the run continues.
@@ -163,7 +217,7 @@ A project shows **Summary pending** while it needs a description. On the node th
 | `assistant_unavailable` | The assistant is not installed on this node, so descriptions cannot be written here. |
 | `no_model` | No analysis model is chosen on this node. Choose one in the portfolio's Settings. |
 | `server_gone` | The chosen model server no longer exists on this node. Choose another in the portfolio's Settings. |
-| `limits_zero` | Descriptions are turned off on this node by its configuration. |
+| `limits_zero` | Descriptions are turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen. |
 | `in_progress` | A description is being written now. |
 | `last_failed` | The sentence of the last failure. |
 | `server_backoff` | The chosen model server failed recently. Descriptions resume after a short pause. |
@@ -179,7 +233,7 @@ On other nodes a project without a description shows Summary pending with no rea
 
 ### Per-node tables
 
-`project_portfolio_settings`, `project_portfolio_describe_lanes`, `project_portfolio_description_requests`, `project_portfolio_model_tests` and `project_portfolio_note_listings` stay on the node; no MultiChain stream is created for them. So do the change-note columns of `project_portfolio_locations` (the starting point, what the last check saw, the hour anchor after a move and the attempt bookkeeping). The request count keeps 48 hours of rows, of both kinds, and prunes older ones. The only shared table change notes add is `project_portfolio_change_notes`.
+`project_portfolio_settings`, `project_portfolio_node_settings`, `project_portfolio_describe_lanes`, `project_portfolio_description_requests`, `project_portfolio_model_tests` and `project_portfolio_note_listings` stay on the node; no MultiChain stream is created for them. So do the change-note columns of `project_portfolio_locations` (the starting point, what the last check saw, the hour anchor after a move and the attempt bookkeeping). The request count keeps 48 hours of rows, of both kinds, and prunes older ones. The only shared table change notes add is `project_portfolio_change_notes`.
 
 **A known, self-correcting case.** An old holder can publish a stale copy of the whole project record, which puts an older description back on the other nodes. Whether a description is needed and when the next one is due are both read from the shared record, so the holder sees the project as needing a description and writes it again: one extra request, never a loop.
 
@@ -205,7 +259,7 @@ The starting point is set **silently**, with no note and no request, when a proj
 - A project gets at most one note in any 60 minutes, measured from the time the previous note was written, whichever node wrote it. Changes made in the meantime wait and are covered together by the next note: three commits in 40 minutes give one note.
 - A note covers everything since the starting point, and only a written note moves the starting point. When a request fails, the model server is down for hours, the daily limit is reached or no model is chosen, nothing is lost: the next note covers the whole period since the last one.
 - A failed attempt is tried again after the project's next check.
-- A change is noted at the earliest one scan interval (`PROJECT_PORTFOLIO_SCAN_INTERVAL_MINUTES`) plus about a minute after it was made, later when the hour since the previous note has not passed.
+- A change is noted at the earliest one scan interval (the one in effect) plus about a minute after it was made, later when the hour since the previous note has not passed.
 - A note is never dated before the previous one, even if the clock moved backwards.
 
 ### How notes are written
@@ -256,7 +310,7 @@ On the node that holds it, a project also shows **Summary pending** while a chan
 | `assistant_unavailable` | The assistant is not installed on this node, so change notes cannot be written here. |
 | `no_model` | No analysis model is chosen on this node. Choose one in the portfolio's Settings. |
 | `server_gone` | The chosen model server no longer exists on this node. Choose another in the portfolio's Settings. |
-| `limits_zero` | Model work is turned off on this node by its configuration. |
+| `limits_zero` | Model work is turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen. |
 | `in_progress` | A change note is being written now. |
 | `last_failed` | The sentence of the last failure. |
 | `server_backoff` | The chosen model server failed recently. Change notes resume after a short pause. |
@@ -283,8 +337,8 @@ Pulling is the only part of the package that writes to a project and the only pa
 ### Switches and timing
 
 - **On by default** for every git project held by the node. Each project has its own switch on its Project screen ("Pull updates automatically"), and it is per node: a project moved to another node starts there with pulling on. A move to another directory on the same node keeps the switch.
-- **The node switch.** `PROJECT_PORTFOLIO_PULL_ENABLED=false` turns pulling off for the whole node: the sweep queues nothing, a pull already running stops before its update, both pull actions answer `409 pulling_off_node`, and the screen says "Pulling is turned off on this node by its configuration." Clear the config cache after changing it.
-- **Interval.** A project is pulled at most once every `PROJECT_PORTFOLIO_PULL_INTERVAL_MINUTES` (60 at least), measured from the start of its last attempt. A clock moved backwards never shortens a wait.
+- **The node switch.** **Pulling** on the Settings screen (or, with nothing saved, `PROJECT_PORTFOLIO_PULL_ENABLED=false`) turns pulling off for the whole node: the sweep queues nothing, a pull already running stops before its update, both pull actions answer `409 pulling_off_node`, and the screen says "Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen." A save applies by the next sweep with no restart; an environment change needs the config cache cleared. This node switch and each project's own switch are separate; a project is pulled only while both are on.
+- **Interval.** A project is pulled at most once every pull interval in effect (the Settings screen's, else `PROJECT_PORTFOLIO_PULL_INTERVAL_MINUTES`; 60 at least), measured from the start of its last attempt. A shortened interval, or a reset after a longer saved one, applies by the next sweep to projects already scheduled; a lengthened one applies from each project's next attempt. A clock moved backwards never shortens a wait.
 - **First pulls** (after the upgrade, after adding a project, after a move) get a time spread over one interval by the project id, so a node with many projects does not pull them all in the same minute.
 - **Pull now** on the Project screen queues a pull at once, whatever the interval. While a pull of the project is already queued or running it adds nothing. When the project is busy (a check or a description or note request is reading it), the request is kept and the next minute's sweep queues it before any scheduled pull.
 - **Not pulled:** a project that is paused, missing, held by another node, switched off, or a plain directory. A pull whose project is paused or switched off while it runs stops before the update (`stopped`); one whose project is moved or removed meanwhile stops and records nothing.
@@ -401,6 +455,12 @@ All routes are under `/api/clarion-app/project-portfolio`, behind `auth:api`, an
 | `DELETE` | `settings/analysis-model` | Clears this node's analysis model. |
 | `POST` | `settings/analysis-model/test` | Starts a Test of a server and model (`202`); `409 test_in_progress` while your previous Test is still running. |
 | `GET` | `settings/analysis-model/test` | Shows your latest Test, or `null`. |
+| `GET` | `settings/node` | Shows this node's settings: allowed locations (each with `key`, `path`, `status`, `whole_disk`), pulling, both intervals and both model request limits, each with its `source` (`settings` or `configuration`), and `changed_at`. |
+| `PUT` | `settings/node/{setting}` | Saves `pull_enabled` (a boolean), `pull_interval_minutes`, `scan_interval_minutes`, `requests_per_run` or `requests_per_day` (`value`, a whole number or a string of digits). |
+| `DELETE` | `settings/node/{setting}` | Resets one of those five, or `allowed_locations`, to the node's configuration. |
+| `POST` | `settings/node/allowed-locations` | Adds an allowed location (`path`, and `confirm_whole_disk: true` for the root directory). |
+| `GET` | `settings/node/allowed-locations/{key}/removal` | Counts this node's projects that only that location allows (`affected_projects`). |
+| `DELETE` | `settings/node/allowed-locations/{key}` | Removes an allowed location. |
 
 Each project carries `description` (`text`, `produced_at`, `model`, or `null`), `summary_pending` and `summary_pending_reason` (`code`, `message`, and `eligible_at` for `once_a_day`, or `null`). The list's `meta.analysis_model` is `set`, `unset`, `server_gone` or `unavailable`.
 
@@ -408,7 +468,7 @@ Each project also carries `latest_change_note`: its newest note (`id`, `text`, `
 
 `GET projects/{id}/change-notes` answers `{ "data": [notes], "meta": { "next_cursor" } }`. Pass `next_cursor` back as `?before=` for the next page; it is `null` on the last page. A cursor that cannot be read answers `422 invalid_cursor` ("That page of change notes could not be found. Reload the project."). Another user's project, a removed project and an unknown id all answer `404`. It works on every node of the owner, whether or not that node holds the project, and it only reads.
 
-On the node that holds a git project, each project also carries `pull`: `node_enabled`, `enabled`, `interval_minutes`, `state` (`off_node`, `off`, `paused`, `missing`, `interrupted`, `pulling`, `queued`, `never`, or the last result's group: `pulled`, `up_to_date`, `ahead`, `diverged`, `refused`, `failed`, `stopped`), `state_message`, `result` (`code`, `message`, `at`, `needs_setup`, or `null`), `commits`, `ahead`, `behind`, `fetched_at`, `next_attempt_at`, `backing_off` and `can_pull_now`. It is `null` on other nodes and for plain directories. It is read from the row the resource already loads, with no added query. `git.diverged` is true on every node when the shared figures are both above zero, and on the holding node also when its last pull found the branch diverged. The pull switch is refused with `409 pulling_off_node` or `not_git`; Pull now with `pulling_off_node`, `pulling_off`, `paused`, `missing` or `not_git`; both, like the other actions, with `not_on_this_node` or `needs_re_add` on a node that does not hold the project.
+On the node that holds a git project, each project also carries `pull`: `node_enabled`, `enabled`, `interval_minutes`, `state` (`off_node`, `off`, `paused`, `missing`, `interrupted`, `pulling`, `queued`, `never`, or the last result's group: `pulled`, `up_to_date`, `ahead`, `diverged`, `refused`, `failed`, `stopped`), `state_message`, `result` (`code`, `message`, `at`, `needs_setup`, or `null`), `commits`, `ahead`, `behind`, `fetched_at`, `next_attempt_at`, `backing_off` and `can_pull_now`. It is `null` on other nodes and for plain directories. It is read from the row the resource already loads and the node's settings, which a request reads once however many projects it lists. `next_attempt_at` is when the project is next due under the pull interval in effect (see [Switches and timing](#switches-and-timing)). `git.diverged` is true on every node when the shared figures are both above zero, and on the holding node also when its last pull found the branch diverged. The pull switch is refused with `409 pulling_off_node` or `not_git`; Pull now with `pulling_off_node`, `pulling_off`, `paused`, `missing` or `not_git`; both, like the other actions, with `not_on_this_node` or `needs_re_add` on a node that does not hold the project.
 
 Refusals are `{ "reason", "message" }` with a fixed sentence. A project that is not yours, was removed, or does not exist answers `404` with `{ "message": "No project with this id is in your portfolio." }`, the same body with `APP_DEBUG` on or off, and is not written to the log. What the assistant may call is described next.
 
@@ -423,12 +483,12 @@ The assistant (`clarion-app/llm-client`) is offered four operations, all of them
 | Change notes | `projectPortfolio.projects.changeNotes` | One project's change notes, newest first, 20 a page (`before` for older ones). |
 | Scan now | `projectPortfolio.projects.check` | Checks a project you already added now instead of at its next scheduled check (`202`, the project). It adds, moves, pulls and pauses nothing; a paused project, or one on another node, answers the same `409` the screen gets. |
 
-Each of the four has a plain-language summary in the generated API document, which is what the assistant searches and reads. Every other portfolio operation (add, rename, remove, pause, resume, the pull switch, Pull now, move, and the five analysis-model settings operations) is still documented for people, with a description that ends `Not offered to the assistant.`, but has no summary, so the assistant is not offered it. A route added to the package later is hidden the same way until it is deliberately offered.
+Each of the four has a plain-language summary in the generated API document, which is what the assistant searches and reads. Every other portfolio operation (add, rename, remove, pause, resume, the pull switch, Pull now, move, the five analysis-model settings operations and the six node settings operations) is still documented for people, with a description that ends `Not offered to the assistant.`, but has no summary, so the assistant is not offered it. A route added to the package later is hidden the same way until it is deliberately offered.
 
 Not offered is also refused:
 
 - **At the route.** Every portfolio route answers the assistant `403` with `{ "reason": "not_offered_to_assistant", "message": "The assistant cannot do this. The owner can do it on the Portfolio screens." }` unless it is one of the four, before the request is validated or anything is read or changed. This holds however the call got there: named by its id, approved by the owner at a confirmation prompt, or redirected from one of the four by a `?`, `#` or `../` in the id it was given. Your screens, and any other client, reach every route as before.
-- **Before the call is sent.** The package adds ten patterns to `llm-client.api_denylist` for pause, resume, the pull switch and Pull now, move and the analysis-model settings, so the assistant's validator rejects those without sending anything. Add, rename and remove share their paths with list and show, so the denylist cannot name them; for them the route-side refusal above is the defence.
+- **Before the call is sent.** The package adds ten patterns to `llm-client.api_denylist` for pause, resume, the pull switch and Pull now, move and the settings (the analysis model and the node settings), so the assistant's validator rejects those without sending anything. Add, rename and remove share their paths with list and show, so the denylist cannot name them; for them the route-side refusal above is the defence.
 
 What to know:
 

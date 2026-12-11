@@ -133,7 +133,7 @@ class NodeSettingsRefusalsTest extends TestCase
      * The router refuses these before any controller: 404 for a name no
      * route takes, 405 where the same path has a route for another method
      * only (`allowed_locations` is reset with DELETE; `allowed-locations`
-     * takes POST to add).
+     * takes POST to add, and a location is removed by its key).
      *
      * @return array<string, array{0: string, 1: string, 2: int}> method, setting, status
      */
@@ -142,6 +142,7 @@ class NodeSettingsRefusalsTest extends TestCase
         return [
             'PUT allowed_locations'   => ['PUT', 'allowed_locations', 405],
             'PUT allowed-locations'   => ['PUT', 'allowed-locations', 405],
+            'DELETE allowed-locations' => ['DELETE', 'allowed-locations', 405],
             'PUT an unknown name'     => ['PUT', 'colour', 404],
             'PUT another case'        => ['PUT', 'PULL_ENABLED', 404],
             'PUT the node id'         => ['PUT', 'node_id', 404],

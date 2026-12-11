@@ -4,6 +4,7 @@ namespace ClarionApp\ProjectPortfolio\Console;
 
 use Carbon\Carbon;
 use ClarionApp\ProjectPortfolio\Pull\PullDispatcher;
+use ClarionApp\ProjectPortfolio\Pull\PullDue;
 use ClarionApp\ProjectPortfolio\Pull\PullReasons;
 use ClarionApp\ProjectPortfolio\Pull\PullSettings;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
@@ -141,7 +142,8 @@ class PullProjectsCommand extends Command
      * Steps 5-6: this node's rows of live, not paused, not missing git
      * projects held here (the record names this node and this row's
      * location), with pulling switched on, no queued token and no live
-     * lease, that were asked to pull now or are due. Pull now first, then
+     * lease, that were asked to pull now or are due (`PullDue`, under the
+     * interval in effect now). Pull now first, then
      * the longest waiting; at most `pull_per_run`, and never more than
      * `pull_in_flight` queued or running at once.
      *
@@ -160,6 +162,9 @@ class PullProjectsCommand extends Command
             return [];
         }
 
+        $interval = PullSettings::intervalMinutes();
+        $earliestStart = $now->copy()->subMinutes($interval);
+
         $chosen = [];
         $rows = DB::table(self::TABLE.' as l')
             ->join('project_portfolio_projects as p', static function ($join): void {
@@ -173,17 +178,28 @@ class PullProjectsCommand extends Command
             ->where('l.pull_enabled', true)
             ->whereNull('l.pull_queued_token')
             ->where(static fn ($q) => $q->whereNull('l.pull_until')->orWhere('l.pull_until', '<', $now))
-            ->where(static fn ($q) => $q->whereNotNull('l.pull_requested_at')->orWhere('l.pull_next_at', '<=', $now))
+            // Asked to pull now, stamped due, or possibly due earlier under
+            // the interval in effect (the shortest wait is one interval
+            // from the last start); PullDue decides the last case below.
+            ->where(static fn ($q) => $q->whereNotNull('l.pull_requested_at')
+                ->orWhere('l.pull_next_at', '<=', $now)
+                ->orWhere('l.pull_started_at', '<=', $earliestStart))
             ->orderByRaw('l.pull_requested_at IS NULL')
             ->orderBy('l.pull_next_at')
             ->orderBy('l.project_id')
-            ->select(['l.project_id', 'l.path', 'p.location_key'])
+            ->select(['l.project_id', 'l.path', 'p.location_key', 'l.pull_requested_at', 'l.pull_next_at', 'l.pull_started_at', 'l.pull_failures'])
             ->cursor();
 
         foreach ($rows as $row) {
             // Held here: the record names this node and this row's location.
             if ((string) $row->location_key !== LocationKey::for($nodeId, (string) $row->path)) {
                 continue;
+            }
+            if ($row->pull_requested_at === null) {
+                $due = PullDue::at($row->pull_next_at, $row->pull_started_at, (int) $row->pull_failures, $interval);
+                if ($due === null || $due->greaterThan($now)) {
+                    continue;
+                }
             }
             $chosen[] = (string) $row->project_id;
             if (count($chosen) >= $limit) {

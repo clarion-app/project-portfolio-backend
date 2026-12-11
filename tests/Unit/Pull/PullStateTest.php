@@ -223,9 +223,11 @@ class PullStateTest extends TestCase
         $due = $this->row(['pull_failures' => 2, 'pull_next_at' => $this->now->copy()] + $this->recorded('unreachable', 'x'));
         $this->assertFalse(PullState::of($this->project(), $due, $this->now)['backing_off'], 'due now is not a wait to come');
 
-        $noFailure = $this->row(['pull_failures' => 0, 'pull_next_at' => $next] + $this->recorded('pulled', 'x'));
+        // Started 5 minutes ago with the 60-minute interval: due in 55.
+        $scheduled = $this->now->copy()->addMinutes(55);
+        $noFailure = $this->row(['pull_failures' => 0, 'pull_next_at' => $scheduled] + $this->recorded('pulled', 'x'));
         $this->assertFalse(PullState::of($this->project(), $noFailure, $this->now)['backing_off'], 'a scheduled time after a success is not a back-off');
-        $this->assertSame($next->toIso8601String(), PullState::of($this->project(), $noFailure, $this->now)['next_attempt_at'], 'not backing off: the row\'s due time');
+        $this->assertSame($scheduled->toIso8601String(), PullState::of($this->project(), $noFailure, $this->now)['next_attempt_at'], 'not backing off: the row\'s due time');
     }
 
     #[Test]

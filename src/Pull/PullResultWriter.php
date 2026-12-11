@@ -163,14 +163,7 @@ final class PullResultWriter
     /** The wait after the $failures-th consecutive failure: interval · 2^(failures−1), capped. */
     private static function backOff(CarbonInterface $started, int $failures): CarbonInterface
     {
-        $interval = PullSettings::intervalMinutes();
-        $cap = max($interval, PullSettings::backoffCapMinutes());
-        $minutes = $interval;
-        for ($i = 1; $i < $failures && $minutes < $cap; $i++) {
-            $minutes *= 2;
-        }
-
-        return $started->copy()->addMinutes(min($minutes, $cap));
+        return $started->copy()->addMinutes(PullDue::waitMinutes($failures, PullSettings::intervalMinutes()));
     }
 
     private static function lockedRow(string $nodeId, string $projectId): ?object
