@@ -2,26 +2,29 @@
 
 namespace ClarionApp\ProjectPortfolio\Describe;
 
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
+
 /**
- * The node's configured description limits: requests per run and requests
- * per rolling 24 hours. The provider's boot guard has already refused
- * anything that is not a whole number of at least 0; 0 turns descriptions
- * off.
+ * The node's description limits in effect: requests per run and requests
+ * per rolling 24 hours (saved on the Settings screen, else configuration),
+ * read afresh on every call. 0 turns descriptions off.
  */
 final class DescribeLimits
 {
     public static function perRun(): int
     {
-        return max(0, (int) config('project-portfolio.describe_per_run_limit', 20));
+        return NodeSettings::current()->requestsPerRun;
     }
 
     public static function daily(): int
     {
-        return max(0, (int) config('project-portfolio.describe_daily_limit', 200));
+        return NodeSettings::current()->requestsPerDay;
     }
 
     public static function anyZero(): bool
     {
-        return self::perRun() === 0 || self::daily() === 0;
+        $settings = NodeSettings::current();
+
+        return $settings->requestsPerRun === 0 || $settings->requestsPerDay === 0;
     }
 }

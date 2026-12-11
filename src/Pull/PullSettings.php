@@ -2,33 +2,30 @@
 
 namespace ClarionApp\ProjectPortfolio\Pull;
 
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
+
 /**
- * The node's pull settings, read from configuration on every call (so a
- * change to the node switch takes effect at the next sweep, job, action
- * or resource without a restart).
+ * The node's pull settings. The node switch and the interval come from
+ * NodeSettings, read on every call (so a change takes effect at the next
+ * sweep, job, action or resource without a restart); the rest are
+ * configuration.
  */
 final class PullSettings
 {
-    /** The shortest interval between two scheduled pulls of one project. */
-    public const INTERVAL_FLOOR_MINUTES = 60;
-
     /**
-     * The node switch: off only for a false-like value (`false`, "false",
-     * "0", "off", "no", case-insensitive); anything else, null included,
-     * is on.
+     * The node switch in effect (saved on the Settings screen, else
+     * configuration: off only for a false-like value). Read afresh on
+     * every call, so a pull already running sees a save before its update.
      */
     public static function nodeEnabled(): bool
     {
-        return self::flag(config('project-portfolio.pull_enabled', true));
+        return NodeSettings::current()->pullEnabled;
     }
 
-    /** The interval in minutes, never below the 60-minute floor. */
+    /** The interval in minutes in effect, never below the 60-minute floor. */
     public static function intervalMinutes(): int
     {
-        $value = filter_var(config('project-portfolio.pull_interval_minutes', 60), FILTER_VALIDATE_INT);
-        $minutes = $value === false ? self::INTERVAL_FLOOR_MINUTES : (int) $value;
-
-        return max(self::INTERVAL_FLOOR_MINUTES, $minutes);
+        return NodeSettings::current()->pullIntervalMinutes;
     }
 
     public static function fetchSeconds(): int

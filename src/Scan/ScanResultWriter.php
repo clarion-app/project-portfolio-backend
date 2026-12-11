@@ -9,6 +9,7 @@ use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
 use ClarionApp\ProjectPortfolio\Notes\NoteListingCodec;
 use ClarionApp\ProjectPortfolio\Pull\PullSettings;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Carbon;
@@ -53,7 +54,10 @@ final class ScanResultWriter
 {
     public static function write(string $nodeId, string $projectId, string $claimToken, ScanOutcome $outcome): void
     {
-        DB::transaction(function () use ($nodeId, $projectId, $claimToken, $outcome): void {
+        // Read before the transaction: a plain read that takes no lock.
+        $interval = NodeSettings::current()->scanIntervalMinutes;
+
+        DB::transaction(function () use ($nodeId, $projectId, $claimToken, $outcome, $interval): void {
             $row = ProjectLocation::where('node_id', $nodeId)
                 ->where('project_id', $projectId)
                 ->lockForUpdate()
@@ -77,7 +81,6 @@ final class ScanResultWriter
             }
 
             $now = now();
-            $interval = (int) config('project-portfolio.scan_interval_minutes', 15);
 
             if ($outcome->errorCode !== null) {
                 // A failed check: the facts are kept, the error is

@@ -5,11 +5,14 @@ namespace ClarionApp\ProjectPortfolio\Pull;
 use Carbon\CarbonInterface;
 use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
+use ClarionApp\ProjectPortfolio\Settings\EffectiveSettings;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 
 /**
  * The Project resource's `pull` object, derived on read from the record,
- * the location row held on this node and the configuration. It writes
- * nothing and makes no query.
+ * the location row held on this node and the node settings in effect (a
+ * request passes its one snapshot). It writes nothing, and makes no query
+ * when given a snapshot.
  */
 final class PullState
 {
@@ -33,14 +36,15 @@ final class PullState
      *
      * @return array<string, mixed>|null
      */
-    public static function of(Project $project, ?ProjectLocation $heldRow, CarbonInterface $now): ?array
+    public static function of(Project $project, ?ProjectLocation $heldRow, CarbonInterface $now, ?EffectiveSettings $settings = null): ?array
     {
         if ($heldRow === null || $project->kind !== 'git') {
             return null;
         }
 
+        $settings ??= NodeSettings::current();
         $row = $heldRow;
-        $nodeEnabled = PullSettings::nodeEnabled();
+        $nodeEnabled = $settings->pullEnabled;
         $enabled = (bool) $row->pull_enabled;
         $state = self::state($project, $row, $nodeEnabled, $enabled, $now);
         $backingOff = (int) $row->pull_failures > 0
@@ -51,7 +55,7 @@ final class PullState
         return [
             'node_enabled'     => $nodeEnabled,
             'enabled'          => $enabled,
-            'interval_minutes' => PullSettings::intervalMinutes(),
+            'interval_minutes' => $settings->pullIntervalMinutes,
             'state'            => $state,
             'state_message'    => self::STATE_SENTENCES[$state] ?? $row->pull_message,
             'result'           => $result === null ? null : [

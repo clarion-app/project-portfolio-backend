@@ -11,6 +11,7 @@ use ClarionApp\ProjectPortfolio\Models\Project;
 use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Support\LocationKey;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -195,7 +196,7 @@ final class DescriptionWriter
                 // have reached the server, so it stays counted.
                 self::markFailed($location, $message, $now);
                 $lane->endRun(AnalysisDispatcher::END_SERVER_FAILED, $now);
-                $lane->backoff_until = $now->copy()->addMinutes((int) config('project-portfolio.scan_interval_minutes', 15));
+                $lane->backoff_until = $now->copy()->addMinutes(NodeSettings::current()->scanIntervalMinutes);
                 break;
         }
     }

@@ -2,29 +2,29 @@
 
 namespace ClarionApp\ProjectPortfolio\Portfolio;
 
+use ClarionApp\ProjectPortfolio\Settings\EffectiveSettings;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
+
 /**
- * DM (U3): allowed_roots is a colon-separated list of directories, each
- * resolved with realpath (which leaves no trailing slash; the root
- * directory stays /). Non-existent and relative entries are ignored.
- * contains() is true for a path equal to, or beneath, a root — including
- * through a symlinked root — and false for a sibling that merely shares a
- * prefix. An entry of / allows the whole disk.
+ * DM (U3): the allowed locations in effect (saved on the Settings screen,
+ * else PROJECT_PORTFOLIO_ALLOWED_ROOTS), each resolved with realpath
+ * (which leaves no trailing slash; the root directory stays /).
+ * Non-existent and relative entries are ignored. contains() is true for a
+ * path equal to, or beneath, a root — including through a symlinked
+ * root — and false for a sibling that merely shares a prefix. An entry of
+ * / allows the whole disk.
+ *
+ * Each call without a snapshot or a resolved list reads the node's
+ * settings afresh; callers checking several paths resolve once and pass
+ * the list.
  */
 final class AllowedRoots
 {
     /** @return list<string> the resolved roots, in order */
-    public static function resolved(): array
+    public static function resolved(?EffectiveSettings $settings = null): array
     {
-        $raw = (string) config('project-portfolio.allowed_roots', '');
-
-        if ($raw === '') {
-            return [];
-        }
-
         $roots = [];
-        foreach (explode(':', $raw) as $entry) {
-            $entry = trim($entry);
-
+        foreach (($settings ?? NodeSettings::current())->allowedLocations as $entry) {
             if ($entry === '' || $entry[0] !== '/') {
                 continue; // empty or relative
             }
@@ -41,9 +41,10 @@ final class AllowedRoots
         return $roots;
     }
 
-    public static function contains(string $realPath): bool
+    /** @param list<string>|null $roots a list from resolved(); null resolves the roots in effect now */
+    public static function contains(string $realPath, ?array $roots = null): bool
     {
-        foreach (self::resolved() as $root) {
+        foreach ($roots ?? self::resolved() as $root) {
             if ($realPath === $root || $root === '/' || str_starts_with($realPath, $root . '/')) {
                 return true;
             }

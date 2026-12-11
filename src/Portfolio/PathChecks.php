@@ -30,7 +30,9 @@ final class PathChecks
             return [PathRefusal::NodeNotConfigured, null];
         }
 
-        if (AllowedRoots::resolved() === []) {
+        $roots = AllowedRoots::resolved();
+
+        if ($roots === []) {
             return [PathRefusal::NoAllowedLocations, null];
         }
 
@@ -39,7 +41,7 @@ final class PathChecks
         // Containment is decided on the candidate before anything else about
         // the path (S1): a non-existent path, file, dangling link or
         // unreadable directory outside the roots all answer outside_allowed.
-        if (! AllowedRoots::contains($candidate)) {
+        if (! AllowedRoots::contains($candidate, $roots)) {
             return [PathRefusal::OutsideAllowed, null];
         }
 

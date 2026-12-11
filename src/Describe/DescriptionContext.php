@@ -8,12 +8,15 @@ use ClarionApp\ProjectPortfolio\Analysis\AnalysisModelState;
 use ClarionApp\ProjectPortfolio\Analysis\ModelCatalog;
 use ClarionApp\ProjectPortfolio\Models\DescribeLane;
 use ClarionApp\ProjectPortfolio\Models\DescriptionRequest;
+use ClarionApp\ProjectPortfolio\Settings\EffectiveSettings;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Http\Request;
 
 /**
  * What every project's pending reason in one HTTP request is decided
- * against: this node's setting state, the configured limits, the lane's
+ * against: this node's setting state, the limits in effect (the request's
+ * one settings snapshot), the lane's
  * back-off and the daily count. Built once per request (kept on the
  * request itself, so a later request never sees an earlier one's state)
  * and read-only. The lane and the daily count are read only when a
@@ -33,6 +36,7 @@ final class DescriptionContext
         public readonly ?string $nodeId,
         public readonly AnalysisModelState $setting,
         public readonly CarbonInterface $now,
+        private readonly EffectiveSettings $settings,
     ) {}
 
     /** This request's context, built on first use. */
@@ -43,13 +47,14 @@ final class DescriptionContext
             return $context;
         }
 
-        $context = self::build();
+        $context = self::build(NodeSettings::forRequest($request));
         $request->attributes->set(self::ATTRIBUTE, $context);
 
         return $context;
     }
 
-    public static function build(): self
+    /** A context outside a request reads the settings in effect now, unless given a snapshot. */
+    public static function build(?EffectiveSettings $settings = null): self
     {
         $nodeId = NodeIdentity::current();
 
@@ -61,7 +66,7 @@ final class DescriptionContext
             $setting = app(AnalysisModel::class)->current($nodeId);
         }
 
-        return new self($nodeId, $setting, now());
+        return new self($nodeId, $setting, now(), $settings ?? NodeSettings::current());
     }
 
     /** `meta.analysis_model`: set, unset, server_gone or unavailable. */
@@ -77,7 +82,7 @@ final class DescriptionContext
 
     public function limitsZero(): bool
     {
-        return DescribeLimits::anyZero();
+        return $this->settings->requestsPerRun === 0 || $this->settings->requestsPerDay === 0;
     }
 
     public function backingOff(): bool
@@ -100,6 +105,6 @@ final class DescriptionContext
 
         $this->dailyCount ??= DescriptionRequest::countedInLastDay($this->nodeId, $this->now);
 
-        return $this->dailyCount >= DescribeLimits::daily();
+        return $this->dailyCount >= $this->settings->requestsPerDay;
     }
 }

@@ -402,10 +402,11 @@ class Puller
             return $this->opened = PullOutcome::of('stopped');
         }
         [, $gitDir, $commonDir] = $lines;
+        $roots = AllowedRoots::resolved();
         $realGitDir = realpath($gitDir);
         $realCommonDir = realpath($commonDir);
-        if ($realGitDir === false || ! AllowedRoots::contains($realGitDir)
-            || $realCommonDir === false || ! AllowedRoots::contains($realCommonDir)
+        if ($realGitDir === false || ! AllowedRoots::contains($realGitDir, $roots)
+            || $realCommonDir === false || ! AllowedRoots::contains($realCommonDir, $roots)
         ) {
             return $this->opened = PullOutcome::of('git_outside_allowed');
         }
@@ -421,7 +422,7 @@ class Puller
                 continue;
             }
             $alternate = realpath(trim(substr($line, strlen('alternate:'))));
-            if ($alternate === false || ! AllowedRoots::contains($alternate)) {
+            if ($alternate === false || ! AllowedRoots::contains($alternate, $roots)) {
                 return $this->opened = PullOutcome::of('git_outside_allowed');
             }
         }

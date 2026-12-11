@@ -12,6 +12,7 @@ use ClarionApp\ProjectPortfolio\Portfolio\AtRisk;
 use ClarionApp\ProjectPortfolio\Portfolio\Holding;
 use ClarionApp\ProjectPortfolio\Portfolio\HoldingVerdict;
 use ClarionApp\ProjectPortfolio\Pull\PullState;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use ClarionApp\ProjectPortfolio\Support\NodeNames;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class ProjectResource extends JsonResource
     public function toArray(Request $request): array
     {
         $project = $this->resource;
+        $settings = NodeSettings::forRequest($request);
         $thisNode = NodeIdentity::current();
         $row = $thisNode !== null
             ? ProjectLocation::where('node_id', $thisNode)->where('project_id', $project->id)->first()
@@ -64,12 +66,12 @@ class ProjectResource extends JsonResource
             'node_name'        => NodeNames::nameOf((string) $nodeId),
             'held_here'        => $heldHere,
             'needs_re_add'     => $needsReAdd,
-            'location'         => ($heldHere && $row !== null) ? self::location($row) : null,
+            'location'         => ($heldHere && $row !== null) ? self::location($row, $settings->scanIntervalMinutes) : null,
             'description'      => self::description($project),
             'latest_change_note' => $latestNote === null ? null : ChangeNoteResource::shape($latestNote),
             'summary_pending'  => $summary['pending'],
             'summary_pending_reason' => $summary['reason'],
-            'pull'             => PullState::of($project, $heldRow, now()),
+            'pull'             => PullState::of($project, $heldRow, now(), $settings),
         ];
     }
 
@@ -164,7 +166,7 @@ class ProjectResource extends JsonResource
     }
 
     /** @return array<string, mixed> */
-    private static function location(ProjectLocation $row): array
+    private static function location(ProjectLocation $row, int $scanInterval): array
     {
         $checking = $row->claim_token !== null
             && $row->claimed_until !== null
@@ -173,13 +175,29 @@ class ProjectResource extends JsonResource
         return [
             'path'               => $row->path,
             'last_checked_at'    => self::time($row->last_checked_at),
-            'next_check_at'      => self::time($row->next_check_at),
+            'next_check_at'      => self::time(self::nextCheck($row, $scanInterval)),
             'check_requested_at' => self::time($row->check_requested_at),
             'checking'           => $checking,
             'error'              => $row->error_code !== null
                 ? ['code' => $row->error_code, 'message' => $row->error_message]
                 : null,
         ];
+    }
+
+    /**
+     * When the location is next due, as the scan sweep decides it: the
+     * stored time, or the last check plus the interval in effect when that
+     * is earlier (a shortened interval). Never checked: the stored time.
+     */
+    private static function nextCheck(ProjectLocation $row, int $scanInterval): mixed
+    {
+        if ($row->last_checked_at === null || $row->next_check_at === null) {
+            return $row->next_check_at;
+        }
+
+        $byInterval = $row->last_checked_at->copy()->addMinutes($scanInterval);
+
+        return $byInterval->lessThan($row->next_check_at) ? $byInterval : $row->next_check_at;
     }
 
     private static function time(mixed $value): ?string

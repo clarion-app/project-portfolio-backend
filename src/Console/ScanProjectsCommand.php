@@ -13,6 +13,7 @@ use ClarionApp\ProjectPortfolio\Scan\RunClock;
 use ClarionApp\ProjectPortfolio\Scan\ScanClaims;
 use ClarionApp\ProjectPortfolio\Scan\ScanOutcome;
 use ClarionApp\ProjectPortfolio\Scan\ScanResultWriter;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +26,9 @@ use Illuminate\Support\Facades\DB;
  * A null node id exits 0 (SCAN step 1). Otherwise a loop that stops
  * starting checks once the run's monotonic elapsed time reaches
  * `run_seconds` (R8). Each tick reads a batch of 20 due candidates
- * (this node's locations that are due, whose claim is free or expired,
+ * (this node's locations that are due — the stored next check has come,
+ * or the last check is at least the interval in effect ago, read once
+ * per run — whose claim is free or expired,
  * joined to a live, not-paused project; ordered by `next_check_at` then
  * `project_id` — longest waiting first, FR-011), claims them in turn
  * (compare-and-set), re-reads the project after a won claim and takes
@@ -55,13 +58,18 @@ class ScanProjectsCommand extends Command
 
         $runSeconds = (int) config('project-portfolio.run_seconds', 45);
 
+        // The scan interval in effect, read once for the run: a location
+        // checked at least this long ago is due even when its stored next
+        // check (stamped under a longer interval) is still ahead.
+        $interval = NodeSettings::current()->scanIntervalMinutes;
+
         while (true) {
             // The run stops starting checks at `run_seconds` (R8).
             if ($clock->elapsedSeconds() >= $runSeconds) {
                 break;
             }
 
-            $candidates = $this->dueCandidates($nodeId);
+            $candidates = $this->dueCandidates($nodeId, $interval);
             if ($candidates === []) {
                 break;
             }
@@ -151,15 +159,24 @@ class ScanProjectsCommand extends Command
      *
      * @return list<string>
      */
-    private function dueCandidates(string $nodeId): array
+    private function dueCandidates(string $nodeId, int $interval): array
     {
+        $now = now();
+        $checkedBefore = $now->copy()->subMinutes($interval);
+
         return DB::table('project_portfolio_locations')
             ->join('project_portfolio_projects', static function ($join): void {
                 $join->on('project_portfolio_projects.id', '=', 'project_portfolio_locations.project_id')
                     ->whereNull('project_portfolio_projects.deleted_at');
             })
             ->where('project_portfolio_locations.node_id', $nodeId)
-            ->where('project_portfolio_locations.next_check_at', '<=', now())
+            ->where(static function ($q) use ($now, $checkedBefore): void {
+                $q->where('project_portfolio_locations.next_check_at', '<=', $now)
+                    ->orWhere(static function ($q) use ($checkedBefore): void {
+                        $q->whereNotNull('project_portfolio_locations.last_checked_at')
+                            ->where('project_portfolio_locations.last_checked_at', '<=', $checkedBefore);
+                    });
+            })
             ->where(static function ($q): void {
                 $q->whereNull('project_portfolio_locations.claimed_until')
                     ->orWhere('project_portfolio_locations.claimed_until', '<', now());

@@ -7,6 +7,7 @@ use ClarionApp\ProjectPortfolio\Analysis\AnalysisModelState;
 use ClarionApp\ProjectPortfolio\Analysis\ModelCatalog;
 use ClarionApp\ProjectPortfolio\Analysis\SettingRefusal;
 use ClarionApp\ProjectPortfolio\Models\AnalysisSetting;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 
 /**
  * The body of GET, PUT and DELETE
@@ -34,13 +35,15 @@ final class AnalysisSettingsResource
             ], $catalog->servers())
             : [];
 
+        $settings = NodeSettings::current();
+
         return [
             'available'      => $available,
             'setting'        => ($available && $nodeId !== null) ? self::setting($nodeId) : null,
             'servers'        => $servers,
             'limits'         => [
-                'per_run' => (int) config('project-portfolio.describe_per_run_limit', 20),
-                'per_day' => (int) config('project-portfolio.describe_daily_limit', 200),
+                'per_run' => $settings->requestsPerRun,
+                'per_day' => $settings->requestsPerDay,
             ],
             'setup_sentence' => match (true) {
                 ! $available     => self::UNAVAILABLE,

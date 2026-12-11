@@ -74,8 +74,9 @@ final class ProjectGates
         // linked back is "relocated" (step 2), not outside the roots. When
         // the root entry is itself the replaced directory, the roots now
         // resolve through the link, so the resolved path counts too.
+        $roots = AllowedRoots::resolved();
         $real = realpath($path);
-        if (!AllowedRoots::contains($path) && ($real === false || !AllowedRoots::contains($real))) {
+        if (!AllowedRoots::contains($path, $roots) && ($real === false || !AllowedRoots::contains($real, $roots))) {
             return GateResult::refused('outside_allowed');
         }
 

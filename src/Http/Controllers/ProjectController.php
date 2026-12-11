@@ -20,6 +20,7 @@ use ClarionApp\ProjectPortfolio\Portfolio\PathRefusal;
 use ClarionApp\ProjectPortfolio\Portfolio\ProjectActions;
 use ClarionApp\ProjectPortfolio\Portfolio\ProjectAdder;
 use ClarionApp\ProjectPortfolio\Portfolio\ProjectMover;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,7 @@ class ProjectController
             'data' => ProjectResource::collection($projects),
             'meta' => [
                 'node_id'        => $nodeId,
-                'adding_enabled' => $nodeId !== null && AllowedRoots::resolved() !== [],
+                'adding_enabled' => $nodeId !== null && self::anyAllowedDirectory($request),
                 'analysis_model' => DescriptionContext::for($request)->analysisModelMeta(),
             ],
         ]);
@@ -299,5 +300,17 @@ class ProjectController
             'reason'  => $reason,
             'message' => ActionRefusal::sentence($reason),
         ], 409);
+    }
+
+    /** Whether at least one allowed location in effect for this request resolves to a directory. */
+    private static function anyAllowedDirectory(Request $request): bool
+    {
+        foreach (AllowedRoots::resolved(NodeSettings::forRequest($request)) as $root) {
+            if (is_dir($root)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

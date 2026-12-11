@@ -104,10 +104,11 @@ final class GitRunner
         if ($realTop === false || $realTop !== $real) {
             throw GitFailure::failed();
         }
+        $roots = AllowedRoots::resolved();
         $realGitDir = realpath($gitDir);
         $realCommonDir = realpath($commonDir);
-        if ($realGitDir === false || !AllowedRoots::contains($realGitDir)
-            || $realCommonDir === false || !AllowedRoots::contains($realCommonDir)
+        if ($realGitDir === false || !AllowedRoots::contains($realGitDir, $roots)
+            || $realCommonDir === false || !AllowedRoots::contains($realCommonDir, $roots)
         ) {
             throw GitFailure::outsideAllowed();
         }
@@ -120,7 +121,7 @@ final class GitRunner
                 continue;
             }
             $alternate = realpath(trim(substr($line, strlen('alternate:'))));
-            if ($alternate === false || !AllowedRoots::contains($alternate)) {
+            if ($alternate === false || !AllowedRoots::contains($alternate, $roots)) {
                 throw GitFailure::outsideAllowed();
             }
         }
