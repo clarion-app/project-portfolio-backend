@@ -676,8 +676,104 @@ class ReadersFollowSavedValuesTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    // Each scalar saved on the screen (PUT settings/node/{setting})
+    // ------------------------------------------------------------------
+
+    #[Test]
+    public function the_next_check_follows_a_scan_interval_saved_on_the_screen(): void
+    {
+        config(['project-portfolio.scan_interval_minutes' => 25]);
+        $this->allowRoots($this->repos->root());
+        $id = $this->addAndCheck($this->dir('project'));
+        $this->saveOnTheScreen('scan_interval_minutes', 40);
+
+        $at = $this->start->copy()->addMinutes(26);
+        $this->scanAt($at, $id);
+
+        $this->assertSame(
+            $at->copy()->addMinutes(40)->toDateTimeString(),
+            Carbon::parse($this->locationRow($id)['next_check_at'])->toDateTimeString(),
+            'the next check is 40 minutes after this one'
+        );
+    }
+
+    #[Test]
+    public function a_run_takes_a_per_run_limit_saved_on_the_screen(): void
+    {
+        config(['project-portfolio.describe_per_run_limit' => 4]);
+        $this->pendingDescriptions(6);
+        [$s] = $this->chosenStandIn([], self::MODEL, [self::MODEL]);
+        $this->saveOnTheScreen('requests_per_run', '2');
+
+        $this->at(1);
+        $this->assertSame('queued', $this->describeAndWork());
+
+        $this->assertSame(2, (int) $this->lane()['run_budget'], 'the run takes the saved limit');
+        $this->assertCount(2, $s->requests());
+    }
+
+    #[Test]
+    public function the_start_of_a_run_follows_a_daily_limit_saved_on_the_screen(): void
+    {
+        $this->pendingDescriptions(1);
+        [$s] = $this->chosenStandIn([], self::MODEL, [self::MODEL]);
+        $this->counted(3, $this->start->copy()->subHour());
+        $this->saveOnTheScreen('requests_per_day', 3);
+
+        $this->at(1);
+        $this->assertSame('daily_limit', $this->describeAndWork());
+        $this->assertCount(0, $s->requests());
+    }
+
+    #[Test]
+    public function the_pull_sweep_follows_pulling_saved_off_on_the_screen(): void
+    {
+        [, $id] = $this->cloneWithCommitWaiting();
+        config(['project-portfolio.pull_enabled' => true]);
+        $this->saveOnTheScreen('pull_enabled', false);
+
+        Carbon::setTestNow(Carbon::now('UTC')->startOfSecond());
+        $this->pullSweep();
+        Carbon::setTestNow(Carbon::now('UTC')->addMinutes(61));
+        $this->pullSweep();
+
+        $this->assertSame(0, $this->queuedPullJobs(), 'nothing is queued');
+        $this->assertSame('off_node', $this->shownPull($id)['state']);
+        $this->assertFalse($this->shownPull($id)['node_enabled']);
+    }
+
+    #[Test]
+    public function the_next_pull_follows_a_pull_interval_saved_on_the_screen(): void
+    {
+        config(['project-portfolio.pull_interval_minutes' => 90]);
+        [, $id] = $this->cloneWithCommitWaiting();
+        $this->saveOnTheScreen('pull_interval_minutes', 120);
+
+        Carbon::setTestNow(Carbon::now('UTC')->startOfSecond());
+        $this->pullSweep();
+        $this->pullAfter(121);
+
+        $pull = $this->pullColumns($id);
+        $this->assertSame('pulled', $pull['pull_result'], 'premise: pulled');
+        $this->assertSame(
+            Carbon::parse($pull['pull_started_at'])->addMinutes(120)->toDateTimeString(),
+            Carbon::parse($pull['pull_next_at'])->toDateTimeString(),
+            'the next pull is 120 minutes after this one started'
+        );
+        $this->assertSame(120, $this->shownPull($id)['interval_minutes']);
+    }
+
+    // ------------------------------------------------------------------
 
     /** A directory under the run root (created with its parents). */
+
+    /** PUT settings/node/{setting} as a signed-in user; it must be saved. */
+    private function saveOnTheScreen(string $setting, mixed $value): void
+    {
+        $response = $this->actingAs($this->makeUser())->putJson($this->api('/settings/node/'.$setting), ['value' => $value]);
+        $response->assertStatus(200);
+        $this->assertSame('settings', $response->json($setting.'.source'), "{$setting} is saved");
+    }
     private function dir(string $name): string
     {
         $path = $this->repos->root().'/'.$name;

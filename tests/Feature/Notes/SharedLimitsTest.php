@@ -275,7 +275,7 @@ class SharedLimitsTest extends TestCase
 
         $shownNote = $this->shownProject($owed);
         $this->assertTrue($shownNote['summary_pending'], 'the owed note is pending');
-        $this->assertSame(['code' => 'limits_zero', 'message' => 'Model work is turned off on this node by its configuration.'], $shownNote['summary_pending_reason']);
+        $this->assertSame(['code' => 'limits_zero', 'message' => 'Model work is turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.'], $shownNote['summary_pending_reason']);
         $shownDescription = $this->shownProject($fresh);
         $this->assertTrue($shownDescription['summary_pending']);
         $this->assertSame(['code' => 'limits_zero', 'message' => self::reasonSentences()['limits_zero']], $shownDescription['summary_pending_reason']);

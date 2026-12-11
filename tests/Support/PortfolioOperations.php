@@ -41,6 +41,8 @@ final class PortfolioOperations
         ['projectPortfolio.settings.test', 'POST', '/clarion-app/project-portfolio/settings/analysis-model/test', false],
         ['projectPortfolio.settings.testResult', 'GET', '/clarion-app/project-portfolio/settings/analysis-model/test', false],
         ['projectPortfolio.nodeSettings.show', 'GET', '/clarion-app/project-portfolio/settings/node', false],
+        ['projectPortfolio.nodeSettings.update', 'PUT', '/clarion-app/project-portfolio/settings/node/{setting}', false],
+        ['projectPortfolio.nodeSettings.reset', 'DELETE', '/clarion-app/project-portfolio/settings/node/{setting}', false],
         ['projectPortfolio.nodeSettings.addLocation', 'POST', '/clarion-app/project-portfolio/settings/node/allowed-locations', false],
     ];
 
@@ -78,8 +80,13 @@ final class PortfolioOperations
         'projectPortfolio.settings.test'       => 'Start a test of the chosen analysis model.',
         'projectPortfolio.settings.testResult' => 'Show the result of the latest analysis model test.',
         'projectPortfolio.nodeSettings.show'        => 'Show this node\'s portfolio settings: allowed locations, pulling, intervals and model request limits.',
+        'projectPortfolio.nodeSettings.update'      => 'Save one of this node\'s portfolio settings.',
+        'projectPortfolio.nodeSettings.reset'       => 'Reset one of this node\'s portfolio settings to the node\'s configuration.',
         'projectPortfolio.nodeSettings.addLocation' => 'Add an allowed location on this node.',
     ];
+
+    /** The node setting a `{setting}` path parameter is filled with. */
+    public const SAMPLE_SETTING = 'scan_interval_minutes';
 
     /** The sentence that closes the description of every operation not offered. */
     public const NOT_OFFERED_MARK = 'Not offered to the assistant.';
@@ -146,7 +153,8 @@ final class PortfolioOperations
     }
 
     /**
-     * The URL the row is served at (`/api` + its path), with `{id}` filled in.
+     * The URL the row is served at (`/api` + its path), with `{id}` filled
+     * in and `{setting}` filled with SAMPLE_SETTING.
      *
      * @param array{0: string, 1: string, 2: string, 3: bool} $row
      */
@@ -161,14 +169,15 @@ final class PortfolioOperations
             $path = str_replace('{id}', $id, $path);
         }
 
-        return $path;
+        return str_replace('{setting}', self::SAMPLE_SETTING, $path);
     }
 
     /**
      * A request body the row's own request rules accept. The add and the
      * move need `path` (a directory under the allowed roots), the allowed
      * location add a `path` not listed yet; the model
-     * save and test need `server_id` and `model`.
+     * save and test need `server_id` and `model`; a node setting save
+     * needs a `value` for SAMPLE_SETTING.
      *
      * @param array{0: string, 1: string, 2: string, 3: bool} $row
      * @param array<string, mixed>                           $values
@@ -182,6 +191,7 @@ final class PortfolioOperations
             'projectPortfolio.nodeSettings.addLocation' => ['path' => self::required($row, $values, 'path')],
             'projectPortfolio.projects.update'   => ['name' => $values['name'] ?? 'Renamed project'],
             'projectPortfolio.projects.pulling'  => ['enabled' => $values['enabled'] ?? false],
+            'projectPortfolio.nodeSettings.update' => ['value' => $values['value'] ?? 30],
             'projectPortfolio.settings.update',
             'projectPortfolio.settings.test'     => [
                 'server_id' => self::required($row, $values, 'server_id'),

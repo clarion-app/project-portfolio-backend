@@ -5,6 +5,7 @@ namespace Tests\Feature\Http;
 use Carbon\Carbon;
 use ClarionApp\LlmClient\Contracts\OneShotModelRequests;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\Http\Concerns\NodeSettingsBodies;
 use Tests\Support\ProjectFixtures;
@@ -307,5 +308,270 @@ class NodeSettingsTest extends TestCase
             $this->assertSame($before, $this->settingsTable(), $label.': nothing written');
         }
         $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
+    }
+
+    // ---- PUT and DELETE settings/node/{setting} ----
+
+    /** The configuration every save and reset case starts from (differs from each saved value). */
+    private function configureScalars(): void
+    {
+        config([
+            'project-portfolio.pull_enabled'           => true,
+            'project-portfolio.pull_interval_minutes'  => 90,
+            'project-portfolio.scan_interval_minutes'  => 15,
+            'project-portfolio.describe_per_run_limit' => 20,
+            'project-portfolio.describe_daily_limit'   => 200,
+        ]);
+    }
+
+    /** The value each scalar has from configureScalars(). */
+    private const CONFIGURED = [
+        'pull_enabled'          => true,
+        'pull_interval_minutes' => 90,
+        'scan_interval_minutes' => 15,
+        'requests_per_run'      => 20,
+        'requests_per_day'      => 200,
+    ];
+
+    /** The expected `{value, source[, min, max]}` of $setting. */
+    private static function shown(string $setting, bool|int $value, string $source): array
+    {
+        $shown = ['value' => $value, 'source' => $source];
+        if (isset(self::NUMBER_BOUNDS[$setting])) {
+            [$shown['min'], $shown['max']] = self::NUMBER_BOUNDS[$setting];
+        }
+
+        return $shown;
+    }
+
+    /** @return array<string, array{0: string, 1: mixed, 2: bool|int, 3: bool}> setting, value sent, value saved, configured pulling */
+    public static function validSaves(): array
+    {
+        return [
+            'pulling on (configured off)'    => ['pull_enabled', true, true, false],
+            'pulling off (configured on)'    => ['pull_enabled', false, false, true],
+            'pull interval, integer'         => ['pull_interval_minutes', 120, 120, true],
+            'pull interval, digit string'    => ['pull_interval_minutes', '120', 120, true],
+            'scan interval, integer'         => ['scan_interval_minutes', 40, 40, true],
+            'scan interval, digit string'    => ['scan_interval_minutes', '40', 40, true],
+            'requests per run, integer'      => ['requests_per_run', 7, 7, true],
+            'requests per run, digit string' => ['requests_per_run', '7', 7, true],
+            'requests per day, integer'      => ['requests_per_day', 70, 70, true],
+            'requests per day, digit string' => ['requests_per_day', '70', 70, true],
+            'pull interval, lowest'          => ['pull_interval_minutes', 60, 60, true],
+            'pull interval, highest'         => ['pull_interval_minutes', 525600, 525600, true],
+            'scan interval, lowest'          => ['scan_interval_minutes', 1, 1, true],
+            'scan interval, highest'         => ['scan_interval_minutes', 525600, 525600, true],
+            'scan interval, highest string'  => ['scan_interval_minutes', '525600', 525600, true],
+            'requests per run, lowest'       => ['requests_per_run', 0, 0, true],
+            'requests per run, highest'      => ['requests_per_run', 1000000, 1000000, true],
+            'requests per day, lowest'       => ['requests_per_day', 0, 0, true],
+            'requests per day, highest'      => ['requests_per_day', 1000000, 1000000, true],
+            'requests per day, zero string'  => ['requests_per_day', '0', 0, true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('validSaves')]
+    public function a_saved_setting_is_answered_with_the_full_body_and_source_settings(string $setting, mixed $sent, bool|int $saved, bool $configuredPulling): void
+    {
+        $this->configureScalars();
+        config(['project-portfolio.pull_enabled' => $configuredPulling]);
+        Carbon::setTestNow(Carbon::parse('2026-12-10 09:00:00', 'UTC'));
+        $user = $this->makeUser();
+
+        $response = $this->saveSetting($user, $setting, $sent);
+
+        $response->assertStatus(200);
+        $body = $response->json();
+        $this->assertSame(self::BODY_KEYS, array_keys($body), 'the full settings body');
+        $this->assertSame(self::shown($setting, $saved, 'settings'), $body[$setting]);
+        $this->assertTrue(Carbon::parse($body['changed_at'])->equalTo(Carbon::now()), 'changed_at is the time of the save');
+        foreach (self::SCALAR_REFUSALS as $other => $_) {
+            if ($other !== $setting) {
+                $this->assertSame('configuration', $body[$other]['source'], "{$other} is not saved by saving {$setting}");
+            }
+        }
+        $this->assertSame('configuration', $body['allowed_locations']['source']);
+        $this->assertSame($body, $this->showNodeSettings($user)->assertStatus(200)->json(), 'GET shows what the save answered');
+
+        $row = $this->nodeSettingsRow();
+        $this->assertNotNull($row, 'the node\'s row holds the saved value');
+        $this->assertSame($saved, is_bool($saved) ? (bool) $row[$setting] : (int) $row[$setting]);
+        foreach (self::RESETTABLE as $other) {
+            if ($other !== $setting) {
+                $this->assertNull($row[$other], "{$other} stays unsaved");
+            }
+        }
+    }
+
+    #[Test]
+    public function a_save_changes_only_its_own_setting_and_keeps_the_others_saved(): void
+    {
+        $this->configureScalars();
+        $code = $this->fixtures->plainDir('code');
+        $this->saveNodeSettings([
+            'allowed_locations'     => [$code],
+            'pull_enabled'          => false,
+            'pull_interval_minutes' => 120,
+            'scan_interval_minutes' => 30,
+            'requests_per_run'      => 3,
+            'requests_per_day'      => 30,
+        ]);
+        $before = $this->nodeSettingsRow();
+
+        $this->saveSetting($this->makeUser(), 'scan_interval_minutes', 45)->assertStatus(200);
+
+        $after = $this->nodeSettingsRow();
+        $this->assertSame(45, (int) $after['scan_interval_minutes']);
+        foreach (['allowed_locations', 'pull_enabled', 'pull_interval_minutes', 'requests_per_run', 'requests_per_day', 'node_id', 'created_at'] as $column) {
+            $this->assertSame($before[$column], $after[$column], "{$column} is untouched by the save");
+        }
+    }
+
+    #[Test]
+    public function two_saves_of_different_settings_are_both_kept(): void
+    {
+        $this->configureScalars();
+        $user = $this->makeUser();
+
+        $this->saveSetting($user, 'scan_interval_minutes', 40)->assertStatus(200);
+        $this->saveSetting($user, 'requests_per_run', 3)->assertStatus(200);
+
+        $body = $this->showNodeSettings($user)->assertStatus(200)->json();
+        $this->assertSame(self::shown('scan_interval_minutes', 40, 'settings'), $body['scan_interval_minutes']);
+        $this->assertSame(self::shown('requests_per_run', 3, 'settings'), $body['requests_per_run']);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function resettable(): array
+    {
+        return array_combine(self::RESETTABLE, array_map(fn (string $s): array => [$s], self::RESETTABLE));
+    }
+
+    #[Test]
+    #[DataProvider('resettable')]
+    public function a_reset_returns_the_setting_to_the_configuration(string $setting): void
+    {
+        $this->configureScalars();
+        $code = $this->fixtures->plainDir('code');
+        config(['project-portfolio.allowed_roots' => $code]);
+        $saved = [
+            'allowed_locations'     => [], // a saved empty list
+            'pull_enabled'          => false,
+            'pull_interval_minutes' => 120,
+            'scan_interval_minutes' => 30,
+            'requests_per_run'      => 3,
+            'requests_per_day'      => 30,
+        ];
+        $this->saveNodeSettings($saved);
+        $user = $this->makeUser();
+        $this->assertSame('settings', $this->showNodeSettings($user)->json($setting.'.source'), 'premise: saved');
+        Carbon::setTestNow(Carbon::now()->addMinutes(5)->startOfSecond());
+
+        $response = $this->resetSetting($user, $setting);
+
+        $response->assertStatus(200);
+        $body = $response->json();
+        $this->assertSame(self::BODY_KEYS, array_keys($body), 'the full settings body');
+        if ($setting === 'allowed_locations') {
+            $this->assertSame('configuration', $body['allowed_locations']['source']);
+            $this->assertSame([$code], $this->shownPaths($body), 'the configured list is in effect again');
+        } else {
+            $this->assertSame(self::shown($setting, self::CONFIGURED[$setting], 'configuration'), $body[$setting]);
+        }
+        $this->assertTrue(Carbon::parse($body['changed_at'])->equalTo(Carbon::now()), 'changed_at is the time of the reset');
+        $this->assertSame($body, $this->showNodeSettings($user)->assertStatus(200)->json(), 'GET shows what the reset answered');
+
+        $row = $this->nodeSettingsRow();
+        $this->assertNull($row[$setting], 'the saved value is cleared');
+        foreach (self::RESETTABLE as $other) {
+            if ($other !== $setting) {
+                $this->assertNotNull($row[$other], "{$other} stays saved");
+                $this->assertSame('settings', $body[$other]['source'], "{$other} is still shown as saved");
+            }
+        }
+        $this->assertSame($setting === 'allowed_locations' ? null : [], $this->savedLocations(), 'the saved empty list is kept, or cleared by its own reset');
+    }
+
+    #[Test]
+    #[DataProvider('resettable')]
+    public function resetting_an_unsaved_setting_succeeds_and_changes_only_changed_at(string $setting): void
+    {
+        $this->configureScalars();
+        Carbon::setTestNow(Carbon::parse('2026-12-10 09:00:00', 'UTC'));
+        $other = $setting === 'requests_per_day' ? 'requests_per_run' : 'requests_per_day';
+        $this->saveNodeSettings([$other => 9]);
+        $before = $this->nodeSettingsRow();
+        Carbon::setTestNow(Carbon::parse('2026-12-10 10:00:00', 'UTC'));
+
+        $response = $this->resetSetting($this->makeUser(), $setting);
+
+        $response->assertStatus(200);
+        $this->assertSame(9, $response->json($other.'.value'), 'the other saved setting is kept');
+        $after = $this->nodeSettingsRow();
+        $this->assertTrue(Carbon::parse($after['changed_at'])->equalTo(Carbon::now()), 'changed_at moves to the reset');
+        $this->assertTrue(Carbon::parse($response->json('changed_at'))->equalTo(Carbon::now()));
+        unset($before['changed_at'], $before['updated_at'], $after['changed_at'], $after['updated_at']);
+        $this->assertSame($before, $after, 'nothing but changed_at (and updated_at) changes');
+    }
+
+    #[Test]
+    public function any_signed_in_user_saves_and_resets_a_setting_another_user_saved(): void
+    {
+        $this->configureScalars();
+        $first = $this->makeUser();
+        $second = $this->makeUser();
+
+        $this->saveSetting($first, 'scan_interval_minutes', 40)->assertStatus(200);
+
+        $saved = $this->saveSetting($second, 'scan_interval_minutes', 50);
+        $saved->assertStatus(200);
+        $this->assertSame(self::shown('scan_interval_minutes', 50, 'settings'), $saved->json('scan_interval_minutes'));
+        $this->assertSame(50, $this->showNodeSettings($first)->json('scan_interval_minutes.value'), 'the node has one set');
+
+        $this->saveSetting($first, 'requests_per_run', 4)->assertStatus(200);
+        $reset = $this->resetSetting($second, 'requests_per_run');
+        $reset->assertStatus(200);
+        $this->assertSame(self::shown('requests_per_run', 20, 'configuration'), $reset->json('requests_per_run'));
+        $this->assertNull($this->nodeSettingsRow()['requests_per_run']);
+    }
+
+    #[Test]
+    public function without_sign_in_no_setting_is_saved_or_reset(): void
+    {
+        $this->saveNodeSettings(['scan_interval_minutes' => 20]);
+        $before = $this->settingsTable();
+        $bad = ['Authorization' => 'Bearer not-a-real-token'];
+
+        $requests = [
+            'PUT, no token'         => fn () => $this->putJson($this->api('/settings/node/scan_interval_minutes'), ['value' => 30]),
+            'PUT, invalid token'    => fn () => $this->withHeaders($bad)->putJson($this->api('/settings/node/scan_interval_minutes'), ['value' => 30]),
+            'DELETE, no token'      => fn () => $this->deleteJson($this->api('/settings/node/scan_interval_minutes')),
+            'DELETE, invalid token' => fn () => $this->withHeaders($bad)->deleteJson($this->api('/settings/node/scan_interval_minutes')),
+        ];
+        foreach ($requests as $label => $send) {
+            $response = $send();
+            $this->assertSame(401, $response->status(), $label.': '.$response->getContent());
+            $this->assertSame($before, $this->settingsTable(), $label.': nothing written');
+        }
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
+    }
+
+    #[Test]
+    public function a_save_a_reset_and_an_add_publish_nothing(): void
+    {
+        $this->configureScalars();
+        $code = $this->fixtures->plainDir('code');
+        $user = $this->makeUser();
+        $bridge = $this->enableRecordingBridge();
+
+        $this->saveSetting($user, 'scan_interval_minutes', 40)->assertStatus(200);
+        $this->saveSetting($user, 'pull_enabled', false)->assertStatus(200);
+        $this->resetSetting($user, 'scan_interval_minutes')->assertStatus(200);
+        $this->addLocation($user, ['path' => $code])->assertStatus(200);
+
+        $this->assertSame([], $bridge->published, 'node settings are never shared with other nodes');
+        $this->assertSame('settings', $this->showNodeSettings($user)->json('pull_enabled.source'), 'premise: the save happened');
     }
 }

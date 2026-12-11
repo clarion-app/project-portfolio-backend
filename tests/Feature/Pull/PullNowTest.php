@@ -26,7 +26,7 @@ class PullNowTest extends TestCase
     use PullJourney;
 
     private const PULL_REFUSALS = [
-        'pulling_off_node' => 'Pulling is turned off on this node by its configuration.',
+        'pulling_off_node' => 'Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen.',
         'pulling_off'      => 'Pulling is switched off for this project on this node. Switch it on to pull.',
         'paused'           => 'This project is paused. Resume it to check it.',
         'missing'          => 'This project\'s directory is missing on this node, so it cannot be pulled.',

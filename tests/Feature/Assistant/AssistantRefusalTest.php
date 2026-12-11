@@ -31,7 +31,7 @@ use Tests\TestCase;
  * before the request rules, the controller and any query, and changes
  * nothing. The four offered operations answer the assistant as they answer
  * the screens, without looking the token up. Screens, whatever token they
- * hold, reach all nineteen exactly as before.
+ * hold, reach all twenty-one exactly as before.
  *
  * The assistant is the owner signed in with a real Passport access token
  * named `McpToolCall`, built from its stored row as Passport's guard builds
@@ -62,6 +62,8 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.settings.test'        => 202,
         'projectPortfolio.settings.testResult'  => 200,
         'projectPortfolio.nodeSettings.show'        => 200,
+        'projectPortfolio.nodeSettings.update'      => 200,
+        'projectPortfolio.nodeSettings.reset'       => 200,
         'projectPortfolio.nodeSettings.addLocation' => 200,
     ];
 
@@ -79,6 +81,8 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.settings.update',
         'projectPortfolio.settings.clear',
         'projectPortfolio.settings.test',
+        'projectPortfolio.nodeSettings.update',
+        'projectPortfolio.nodeSettings.reset',
         'projectPortfolio.nodeSettings.addLocation',
     ];
 
@@ -90,6 +94,7 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.projects.move',
         'projectPortfolio.settings.update',
         'projectPortfolio.settings.test',
+        'projectPortfolio.nodeSettings.update',
         'projectPortfolio.nodeSettings.addLocation',
     ];
 
@@ -214,7 +219,7 @@ class AssistantRefusalTest extends TestCase
         ];
     }
 
-    // --- the assistant on the fifteen not offered ---
+    // --- the assistant on the seventeen not offered ---
 
     #[Test]
     #[DataProvider('notOffered')]
@@ -574,6 +579,7 @@ class AssistantRefusalTest extends TestCase
             'projectPortfolio.projects.store' => ['path' => $this->newDirectory('added-here')],
             'projectPortfolio.projects.move'  => ['path' => $this->newDirectory('moved-here')],
             'projectPortfolio.nodeSettings.addLocation' => ['path' => $this->newDirectory('allowed-here')],
+            'projectPortfolio.nodeSettings.update'      => ['value' => 45],
             'projectPortfolio.settings.update',
             'projectPortfolio.settings.test'  => ['server_id' => $this->serverId, 'model' => self::OTHER_MODEL],
             default                           => [],

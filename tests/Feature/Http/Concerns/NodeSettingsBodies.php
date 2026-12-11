@@ -28,6 +28,29 @@ trait NodeSettingsBodies
 
     public const NUMBER_KEYS = ['value', 'source', 'min', 'max'];
 
+    /** The five settings saved with PUT, each with its refusal reason. */
+    public const SCALAR_REFUSALS = [
+        'pull_enabled'          => 'pull_enabled_invalid',
+        'pull_interval_minutes' => 'pull_interval_invalid',
+        'scan_interval_minutes' => 'scan_interval_invalid',
+        'requests_per_run'      => 'requests_per_run_invalid',
+        'requests_per_day'      => 'requests_per_day_invalid',
+    ];
+
+    /** The four number settings: [min, max] (API bounds). */
+    public const NUMBER_BOUNDS = [
+        'pull_interval_minutes' => [60, 525600],
+        'scan_interval_minutes' => [1, 525600],
+        'requests_per_run'      => [0, 1000000],
+        'requests_per_day'      => [0, 1000000],
+    ];
+
+    /** The six settings DELETE resets. */
+    public const RESETTABLE = [
+        'pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes',
+        'requests_per_run', 'requests_per_day', 'allowed_locations',
+    ];
+
     /** reason → the fixed sentence (API "Refusals"). */
     public const NODE_SETTING_REFUSALS = [
         'node_not_configured'            => 'This node has no node id yet, so its portfolio settings cannot be changed here. The node owner must finish the node\'s setup.',
@@ -75,6 +98,35 @@ trait NodeSettingsBodies
             ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
             $json,
         );
+    }
+
+    /** PUT settings/node/{setting} with `{ "value": $value }`, unchecked. */
+    protected function saveSetting(User $user, string $setting, mixed $value): TestResponse
+    {
+        return $this->actingAs($user)->putJson($this->api('/settings/node/'.$setting), ['value' => $value]);
+    }
+
+    /**
+     * PUT settings/node/{setting} with a raw JSON body (for a value whose
+     * JSON form matters, such as `5.0` or `1e3`), unchecked.
+     */
+    protected function saveSettingRaw(User $user, string $setting, string $json): TestResponse
+    {
+        return $this->actingAs($user)->call(
+            'PUT',
+            $this->api('/settings/node/'.$setting),
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+            $json,
+        );
+    }
+
+    /** DELETE settings/node/{setting}, unchecked. */
+    protected function resetSetting(User $user, string $setting): TestResponse
+    {
+        return $this->actingAs($user)->deleteJson($this->api('/settings/node/'.$setting));
     }
 
     /** Every row of the settings table, every column, as stored. */

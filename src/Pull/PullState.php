@@ -18,7 +18,7 @@ final class PullState
 {
     /** The sentences of the states that are not a stored result. */
     private const STATE_SENTENCES = [
-        'off_node' => 'Pulling is turned off on this node by its configuration.',
+        'off_node' => 'Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen.',
         'off'      => 'Pulling is switched off for this project on this node.',
         'paused'   => 'Not pulled while the project is paused.',
         'missing'  => 'Not pulled while the directory is missing.',

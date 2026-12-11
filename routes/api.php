@@ -28,5 +28,11 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api', RefusesUnofferedA
     Route::get('settings/analysis-model/test', [AnalysisSettingsController::class, 'testResult'])->name('projectPortfolio.settings.testResult');
 
     Route::get('settings/node', [NodeSettingsController::class, 'show'])->name('projectPortfolio.nodeSettings.show');
+    Route::put('settings/node/{setting}', [NodeSettingsController::class, 'update'])
+        ->whereIn('setting', ['pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day'])
+        ->name('projectPortfolio.nodeSettings.update');
+    Route::delete('settings/node/{setting}', [NodeSettingsController::class, 'reset'])
+        ->whereIn('setting', ['pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day', 'allowed_locations'])
+        ->name('projectPortfolio.nodeSettings.reset');
     Route::post('settings/node/allowed-locations', [NodeSettingsController::class, 'addLocation'])->name('projectPortfolio.nodeSettings.addLocation');
 });

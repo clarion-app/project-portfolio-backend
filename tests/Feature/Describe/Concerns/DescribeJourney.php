@@ -33,7 +33,7 @@ trait DescribeJourney
             'assistant_unavailable' => 'The assistant is not installed on this node, so descriptions cannot be written here.',
             'no_model'              => 'No analysis model is chosen on this node. Choose one in the portfolio\'s Settings.',
             'server_gone'           => 'The chosen model server no longer exists on this node. Choose another in the portfolio\'s Settings.',
-            'limits_zero'           => 'Descriptions are turned off on this node by its configuration.',
+            'limits_zero'           => 'Descriptions are turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.',
             'in_progress'           => 'A description is being written now.',
             'server_backoff'        => 'The chosen model server failed recently. Descriptions resume after a short pause.',
             'once_a_day'            => 'A project gets at most one new description a day.',

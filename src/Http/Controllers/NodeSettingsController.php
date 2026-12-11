@@ -3,7 +3,9 @@
 namespace ClarionApp\ProjectPortfolio\Http\Controllers;
 
 use ClarionApp\ProjectPortfolio\Http\Requests\AllowedLocationRequest;
+use ClarionApp\ProjectPortfolio\Http\Requests\NodeSettingRequest;
 use ClarionApp\ProjectPortfolio\Http\Resources\NodeSettingsResource;
+use ClarionApp\ProjectPortfolio\Settings\NodeSettingRefusal;
 use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Settings\NodeSettingsWriter;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
@@ -28,12 +30,32 @@ class NodeSettingsController
     }
 
     /**
+     * Save one of this node's portfolio settings.
+     */
+    public function update(NodeSettingRequest $request, string $setting): JsonResponse
+    {
+        return $this->answer($this->writer->save(NodeIdentity::current(), $setting, $request->settingValue()));
+    }
+
+    /**
+     * Reset one of this node's portfolio settings to the node's configuration.
+     */
+    public function reset(string $setting): JsonResponse
+    {
+        return $this->answer($this->writer->reset(NodeIdentity::current(), $setting));
+    }
+
+    /**
      * Add an allowed location on this node.
      */
     public function addLocation(AllowedLocationRequest $request): JsonResponse
     {
-        $refusal = $this->writer->addLocation(NodeIdentity::current(), $request->locationPath(), $request->confirmWholeDisk());
+        return $this->answer($this->writer->addLocation(NodeIdentity::current(), $request->locationPath(), $request->confirmWholeDisk()));
+    }
 
+    /** The refusal's 422 body, or the full settings body as now in effect. */
+    private function answer(?NodeSettingRefusal $refusal): JsonResponse
+    {
         if ($refusal !== null) {
             return response()->json($refusal->body(), 422);
         }

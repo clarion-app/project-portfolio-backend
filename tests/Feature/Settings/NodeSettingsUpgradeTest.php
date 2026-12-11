@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Feature\Http\Concerns\NodeSettingsBodies;
 use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\NoteJourney;
 use Tests\Support\PullJourney;
@@ -28,6 +29,7 @@ class NodeSettingsUpgradeTest extends TestCase
     use PullJourney;
     use NoteJourney;
     use SavesNodeSettings;
+    use NodeSettingsBodies;
 
     private const MODEL = 'model-one';
 
@@ -184,9 +186,139 @@ class NodeSettingsUpgradeTest extends TestCase
         $this->assertNoFailedJobs();
     }
 
+    #[Test]
+    public function each_value_saved_on_the_screen_is_used_and_a_reset_returns_to_the_configuration(): void
+    {
+        [$s] = $this->chosenStandIn([], self::MODEL, [self::MODEL]);
+        $owner = $this->makeUser();
+        $code = $this->repos->root().'/code';
+
+        // Before anything is saved: projects added under the configured
+        // location and checked with the configured 20-minute interval.
+        $bare = $this->repos->bareRemote('code/remote');
+        $clone = $this->repos->clone($bare, 'code/clone');
+        $pusher = $this->repos->pusher($bare, 'pusher');
+        $cloneId = $this->addAndCheck($clone, $owner);
+        $plain = [];
+        foreach (['alpha', 'beta', 'gamma', 'delta'] as $i => $name) {
+            Carbon::setTestNow($this->start->copy()->addSeconds($i + 1));
+            $plain[$name] = $this->addAndCheck($this->plainProject($name), $owner);
+        }
+        $this->assertNextCheckAfterLast($plain['alpha'], 20, 'premise: checked with the configured interval');
+
+        // The screen shows all six from the configuration, as used.
+        $body = $this->showNodeSettings($owner)->assertStatus(200)->json();
+        $this->assertSame('configuration', $body['allowed_locations']['source']);
+        $this->assertSame([$code], $this->shownPaths($body));
+        $this->assertSame(['value' => true, 'source' => 'configuration'], $body['pull_enabled']);
+        $this->assertSame(['value' => 60, 'source' => 'configuration', 'min' => 60, 'max' => 525600], $body['pull_interval_minutes'], 'the environment 30 is shown as the 60 used');
+        $this->assertSame(['value' => 20, 'source' => 'configuration', 'min' => 1, 'max' => 525600], $body['scan_interval_minutes']);
+        $this->assertSame(['value' => 3, 'source' => 'configuration', 'min' => 0, 'max' => 1000000], $body['requests_per_run']);
+        $this->assertSame(['value' => 50, 'source' => 'configuration', 'min' => 0, 'max' => 1000000], $body['requests_per_day']);
+        $this->assertSame(0, $this->nodeSettingsCount(), 'nothing is saved by showing the settings');
+
+        // Scan interval: saved 45 is used by the next check; reset, 20 again.
+        $this->saveOnTheScreen($owner, 'scan_interval_minutes', 45);
+        $checked = Carbon::now('UTC')->addMinutes(21)->startOfSecond();
+        $this->scanAt($checked, $plain['alpha']);
+        $this->assertNextCheckAfterLast($plain['alpha'], 45, 'the saved scan interval is used');
+        $this->resetOnTheScreen($owner, 'scan_interval_minutes', 20);
+        $this->scanAt($checked->copy()->addMinutes(20), $plain['alpha']);
+        $this->assertNextCheckAfterLast($plain['alpha'], 20, 'after the reset the configured interval is used again');
+
+        // Requests per run: saved 1 is the next run's budget; reset, 3 again.
+        $this->saveOnTheScreen($owner, 'requests_per_run', '1');
+        Carbon::setTestNow(Carbon::now('UTC')->addMinute());
+        $this->assertSame('queued', $this->describeAndWork());
+        $this->assertSame(1, (int) $this->lane()['run_budget'], 'the saved per-run limit is used');
+        $this->assertCount(1, $s->requests());
+        $this->resetOnTheScreen($owner, 'requests_per_run', 3);
+        Carbon::setTestNow(Carbon::now('UTC')->addMinute());
+        $this->assertSame('queued', $this->describeAndWork());
+        $this->assertSame(3, (int) $this->lane()['run_budget'], 'after the reset the configured per-run limit is used');
+        $this->assertCount(4, $s->requests());
+
+        // Requests per day: saved at the count made today stops the next run; reset, 50 again.
+        $this->saveOnTheScreen($owner, 'requests_per_day', 4);
+        Carbon::setTestNow(Carbon::now('UTC')->addMinute());
+        $this->assertSame('daily_limit', $this->describe(), 'the saved daily limit is reached');
+        $this->assertCount(4, $s->requests());
+        $this->resetOnTheScreen($owner, 'requests_per_day', 50);
+        Carbon::setTestNow(Carbon::now('UTC')->addMinute());
+        $this->assertSame('queued', $this->describeAndWork(), 'after the reset the configured daily limit is used');
+        $this->assertCount(5, $s->requests());
+
+        // Pulling: saved off, the due pull is not queued; reset, it is.
+        $this->repos->pushCommits($pusher, 1);
+        $this->saveOnTheScreen($owner, 'pull_enabled', false);
+        Carbon::setTestNow(Carbon::now('UTC')->addMinute()->startOfSecond());
+        $this->pullSweep();
+        Carbon::setTestNow(Carbon::now('UTC')->addMinutes(61));
+        $this->pullSweep();
+        $this->assertSame(0, $this->queuedPullJobs(), 'pulling saved off: nothing queued');
+        $this->assertSame('off_node', $this->shownPull($cloneId)['state']);
+        $this->resetOnTheScreen($owner, 'pull_enabled', true);
+        $this->pullSweep();
+        Carbon::setTestNow(Carbon::now('UTC')->addMinutes(61));
+        $this->pullAndWork();
+        $pull = $this->pullColumns($cloneId);
+        $this->assertSame('pulled', $pull['pull_result'], 'after the reset the configured switch pulls');
+        $started = Carbon::parse($pull['pull_started_at'], 'UTC');
+        $this->assertSame($started->copy()->addMinutes(60)->toDateTimeString(), Carbon::parse($pull['pull_next_at'])->toDateTimeString(), 'premise: the next pull 60 minutes on');
+
+        // Pull interval: saved 90 sets the next pull from the next one; reset, 60 again.
+        $this->saveOnTheScreen($owner, 'pull_interval_minutes', 90);
+        $this->assertSame(90, $this->shownPull($cloneId)['interval_minutes']);
+        $this->repos->pushCommits($pusher, 1);
+        Carbon::setTestNow($started->copy()->addMinutes(91));
+        $this->pullAndWork();
+        $pull = $this->pullColumns($cloneId);
+        $this->assertSame('pulled', $pull['pull_result']);
+        $started = Carbon::parse($pull['pull_started_at'], 'UTC');
+        $this->assertSame($started->copy()->addMinutes(90)->toDateTimeString(), Carbon::parse($pull['pull_next_at'])->toDateTimeString(), 'the saved pull interval is used');
+        $this->resetOnTheScreen($owner, 'pull_interval_minutes', 60);
+        $this->assertSame(60, $this->shownPull($cloneId)['interval_minutes']);
+        $this->repos->pushCommits($pusher, 1);
+        Carbon::setTestNow($started->copy()->addMinutes(91));
+        $this->pullAndWork();
+        $pull = $this->pullColumns($cloneId);
+        $this->assertSame('pulled', $pull['pull_result']);
+        $started = Carbon::parse($pull['pull_started_at'], 'UTC');
+        $this->assertSame($started->copy()->addMinutes(60)->toDateTimeString(), Carbon::parse($pull['pull_next_at'])->toDateTimeString(), 'after the reset the configured 60 is used');
+
+        // Everything is from the configuration again; the row stays, all NULL.
+        $body = $this->showNodeSettings($owner)->assertStatus(200)->json();
+        foreach (['allowed_locations', 'pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day'] as $name) {
+            $this->assertSame('configuration', $body[$name]['source'], $name);
+        }
+        $row = $this->nodeSettingsRow();
+        $this->assertNotNull($row, 'the row is kept');
+        foreach (['allowed_locations', 'pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day'] as $name) {
+            $this->assertNull($row[$name], "{$name} is not saved");
+        }
+        $this->assertNoFailedJobs();
+    }
+
     // ------------------------------------------------------------------
 
     /** A plain project under the configured location: a README and a docs folder. */
+
+    /** PUT settings/node/{setting} as $user; it must be saved. */
+    private function saveOnTheScreen(\ClarionApp\Backend\Models\User $user, string $setting, mixed $value): void
+    {
+        $response = $this->saveSetting($user, $setting, $value);
+        $response->assertStatus(200);
+        $this->assertSame('settings', $response->json($setting.'.source'), "{$setting} is saved");
+    }
+
+    /** DELETE settings/node/{setting} as $user; the configured $value is in effect again. */
+    private function resetOnTheScreen(\ClarionApp\Backend\Models\User $user, string $setting, bool|int $value): void
+    {
+        $response = $this->resetSetting($user, $setting);
+        $response->assertStatus(200);
+        $this->assertSame('configuration', $response->json($setting.'.source'), "{$setting} is reset");
+        $this->assertSame($value, $response->json($setting.'.value'), "{$setting} is the configured value again");
+    }
     private function plainProject(string $name): string
     {
         $dir = $this->repos->root().'/code/'.$name;

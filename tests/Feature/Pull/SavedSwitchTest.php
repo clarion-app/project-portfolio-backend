@@ -81,6 +81,39 @@ class SavedSwitchTest extends TestCase
     }
 
     #[Test]
+    public function pulling_saved_off_on_the_screen_while_the_pull_is_in_its_fetch_stops_it_before_the_update(): void
+    {
+        [$dir, $id, $from] = $this->cloneWithCommitWaiting();
+        $this->repos->slowFetch($dir, 0.2);
+        $before = PullSnapshot::take($dir);
+        $saver = $this->makeUser();
+        $answer = new \stdClass();
+
+        $during = $this->afterTheFetchStarts($this->repos, $dir, function () use ($saver, $answer): void {
+            $response = $this->actingAs($saver)->putJson($this->api('/settings/node/pull_enabled'), ['value' => false]);
+            $answer->status = $response->status();
+            $answer->source = $response->json('pull_enabled.source');
+        });
+        $this->firstPull();
+
+        $this->assertRanDuringThePull($during);
+        $this->assertSame(200, $answer->status ?? null, 'the save over HTTP was answered 200');
+        $this->assertSame('settings', $answer->source, 'pulling is saved off');
+        $this->assertNotSame([], $this->repos->slowFetchLog($dir), 'premise: the fetch ran');
+        $pull = $this->pullColumns($id);
+        $this->assertSame('stopped', $pull['pull_result']);
+        $this->assertSame(self::pullSentence('stopped'), $pull['pull_message']);
+        $this->assertSame($from, $this->repos->head($dir), 'the branch did not move');
+        PullSnapshot::assertUnchangedBeyondFetch($before, 'origin', 'main', 'nothing changed beyond the fetch records');
+        $this->assertNull($pull['pull_attempt_id'], 'the lease is cleared');
+        $this->assertSame('off_node', $this->shownPull($id)['state']);
+
+        $this->pullAfter();
+        $this->assertSame(0, DB::table('jobs')->count(), 'no further pull is queued');
+        $this->assertNoFailedJobs();
+    }
+
+    #[Test]
     public function with_nothing_saved_during_the_fetch_the_pull_completes(): void
     {
         [$dir, $id, $from] = $this->cloneWithCommitWaiting();

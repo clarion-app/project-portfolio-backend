@@ -17,7 +17,7 @@ use Tests\TestCase;
  * orders.
  *
  * Exactly four operations are offered (list, show, change notes, scan now),
- * each with its fixed summary. The other fifteen stay documented for people,
+ * each with its fixed summary. The other seventeen stay documented for people,
  * without a summary, with a description that opens with a plain sentence and
  * closes with "Not offered to the assistant.". A route added later under the
  * package prefix is hidden until it is deliberately offered.
@@ -72,12 +72,12 @@ class AssistantOfferingTest extends TestCase
     ];
 
     // ---------------------------------------------------------------
-    // exactly the nineteen operations
+    // exactly the twenty-one operations
     // ---------------------------------------------------------------
 
     #[DataProvider('bootOrders')]
     #[Test]
-    public function the_description_holds_exactly_the_nineteen_portfolio_operations(string $order): void
+    public function the_description_holds_exactly_the_twenty_one_portfolio_operations(string $order): void
     {
         $this->useBootOrder($order);
 
@@ -100,7 +100,7 @@ class AssistantOfferingTest extends TestCase
             "[$order] portfolio operations in the description: extra or changed = [".implode('; ', $extra)
                 .'], missing or changed = ['.implode('; ', $missing).']'
         );
-        $this->assertCount(19, $actual, "[$order] the description holds nineteen portfolio operations, no more, no fewer");
+        $this->assertCount(21, $actual, "[$order] the description holds twenty-one portfolio operations, no more, no fewer");
     }
 
     // ---------------------------------------------------------------
@@ -126,7 +126,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // the fifteen not offered: no summary, a plain first sentence, the closing mark
+    // the seventeen not offered: no summary, a plain first sentence, the closing mark
     // ---------------------------------------------------------------
 
     #[DataProvider('bootOrders')]
@@ -195,7 +195,7 @@ class AssistantOfferingTest extends TestCase
             $this->assertStringStartsWith(self::ID_PREFIX, $id, "[$order] $id does not start with ".self::ID_PREFIX);
             $this->assertSame(1, $occurrences[$id] ?? 0, "[$order] $id must appear exactly once in the whole description");
 
-            $url = str_replace('{id}', self::SAMPLE_ID, '/api'.$path);
+            $url = str_replace(['{id}', '{setting}'], [self::SAMPLE_ID, PortfolioOperations::SAMPLE_SETTING], '/api'.$path);
             $route = Route::getRoutes()->match(Request::create($url, $method));
             $this->assertSame($id, $route->getName(), "[$order] $method $url is served by a route whose name is not $id");
         }

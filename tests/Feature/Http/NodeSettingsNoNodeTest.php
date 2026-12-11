@@ -3,6 +3,7 @@
 namespace Tests\Feature\Http;
 
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\Http\Concerns\NodeSettingsBodies;
 use Tests\Support\ProjectFixtures;
@@ -76,5 +77,55 @@ class NodeSettingsNoNodeTest extends TestCase
 
         $this->assertNodeSettingRefusal($this->addLocation($this->makeUser(), ['path' => 'relative']), 'node_not_configured');
         $this->assertSame([], $this->settingsTable());
+    }
+
+    /** @return array<string, array{0: string, 1: mixed}> setting, a value it takes */
+    public static function validValues(): array
+    {
+        return [
+            'pull_enabled'          => ['pull_enabled', false],
+            'pull_interval_minutes' => ['pull_interval_minutes', 120],
+            'scan_interval_minutes' => ['scan_interval_minutes', 40],
+            'requests_per_run'      => ['requests_per_run', 7],
+            'requests_per_day'      => ['requests_per_day', 70],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('validValues')]
+    public function without_a_node_id_no_setting_can_be_saved(string $setting, mixed $value): void
+    {
+        $this->asNode('');
+
+        $this->assertNodeSettingRefusal($this->saveSetting($this->makeUser(), $setting, $value), 'node_not_configured');
+        $this->assertSame([], $this->settingsTable(), 'nothing written');
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
+    }
+
+    #[Test]
+    #[DataProvider('validValues')]
+    public function without_a_node_id_the_refusal_comes_before_an_invalid_value(string $setting): void
+    {
+        $this->asNode('');
+
+        $this->assertNodeSettingRefusal($this->saveSetting($this->makeUser(), $setting, 'abc'), 'node_not_configured');
+        $this->assertSame([], $this->settingsTable());
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function resettable(): array
+    {
+        return array_combine(self::RESETTABLE, array_map(fn (string $s): array => [$s], self::RESETTABLE));
+    }
+
+    #[Test]
+    #[DataProvider('resettable')]
+    public function without_a_node_id_no_setting_can_be_reset(string $setting): void
+    {
+        $this->asNode('');
+
+        $this->assertNodeSettingRefusal($this->resetSetting($this->makeUser(), $setting), 'node_not_configured');
+        $this->assertSame([], $this->settingsTable(), 'nothing written');
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
     }
 }

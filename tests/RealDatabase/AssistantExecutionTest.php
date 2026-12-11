@@ -684,6 +684,7 @@ class AssistantExecutionTest extends RealDatabaseTestCase
             'projectPortfolio.projects.store' => ['path' => $this->newDirectory('added-here')],
             'projectPortfolio.projects.move'  => ['path' => $this->newDirectory('moved-here')],
             'projectPortfolio.nodeSettings.addLocation' => ['path' => $this->newDirectory('allowed-here')],
+            'projectPortfolio.nodeSettings.update'      => ['value' => 45],
             'projectPortfolio.settings.update',
             'projectPortfolio.settings.test'  => ['server_id' => $this->serverId, 'model' => self::OTHER_MODEL],
             default                           => [],
@@ -692,6 +693,9 @@ class AssistantExecutionTest extends RealDatabaseTestCase
         $parameters = [];
         if (str_contains($row[2], '{id}')) {
             $parameters['path'] = ['id' => $this->alphaId];
+        }
+        if (str_contains($row[2], '{setting}')) {
+            $parameters['path'] = ['setting' => PortfolioOperations::SAMPLE_SETTING];
         }
         if ($body !== []) {
             $parameters['body'] = $body;

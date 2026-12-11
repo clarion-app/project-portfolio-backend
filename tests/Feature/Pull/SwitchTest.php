@@ -26,7 +26,7 @@ class SwitchTest extends TestCase
     use ScanChecks;
     use PullJourney;
 
-    private const OFF_NODE = 'Pulling is turned off on this node by its configuration.';
+    private const OFF_NODE = 'Pulling is turned off on this node. It can be turned on under Pulling on the Portfolio settings screen.';
 
     private PullRepoBuilder $repos;
 
