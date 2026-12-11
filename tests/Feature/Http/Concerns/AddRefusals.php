@@ -18,8 +18,8 @@ trait AddRefusals
 {
     public const INVALID = 'Enter the full path of a directory, starting with "/" and no longer than 4,096 bytes.';
     public const NODE_NOT_CONFIGURED = 'This node has no node id yet, so it cannot hold projects. The node owner must finish the node\'s setup.';
-    public const NO_ALLOWED_LOCATIONS = 'No locations are allowed on this node yet. The node owner must set PROJECT_PORTFOLIO_ALLOWED_ROOTS before projects can be added.';
-    public const OUTSIDE_ALLOWED = 'That path lies outside the locations this node allows. The node owner sets them in PROJECT_PORTFOLIO_ALLOWED_ROOTS.';
+    public const NO_ALLOWED_LOCATIONS = 'No allowed location on this node exists yet. Add one under Allowed locations on the Portfolio settings screen before adding projects.';
+    public const OUTSIDE_ALLOWED = 'That path lies outside the locations this node allows. They are listed under Allowed locations on the Portfolio settings screen.';
     public const NOT_FOUND = 'That path does not exist on this node.';
     public const NOT_DIRECTORY = 'That path is not a directory.';
     public const UNREADABLE = 'That directory cannot be read. The operating system account that runs Clarion\'s background work needs read access to it.';

@@ -1,0 +1,80 @@
+<?php
+
+namespace Tests\Feature\Http;
+
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\Feature\Http\Concerns\NodeSettingsBodies;
+use Tests\Support\ProjectFixtures;
+use Tests\TestCase;
+
+/**
+ * The settings belong to a node, so on a node with no node id they are
+ * shown from configuration with the setup sentence, and every change is
+ * refused with one fixed sentence that names no id. Nothing is written.
+ */
+class NodeSettingsNoNodeTest extends TestCase
+{
+    use NodeSettingsBodies;
+
+    private ProjectFixtures $fixtures;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->fixtures = new ProjectFixtures();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->fixtures->cleanup();
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function without_a_node_id_the_configuration_is_shown_with_the_setup_sentence(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        config([
+            'project-portfolio.allowed_roots'         => $code,
+            'project-portfolio.scan_interval_minutes' => 25,
+        ]);
+        $this->asNode('');
+
+        $body = $this->showNodeSettings($this->makeUser())->assertStatus(200)->json();
+
+        $this->assertSame(self::BODY_KEYS, array_keys($body));
+        $this->assertFalse($body['node_configured']);
+        $this->assertSame(self::NODE_SETTING_REFUSALS['node_not_configured'], $body['setup_sentence']);
+        $this->assertNull($body['changed_at']);
+        $this->assertSame('configuration', $body['allowed_locations']['source']);
+        $this->assertSame([$code], $this->shownPaths($body));
+        $this->assertSame(['value' => 25, 'source' => 'configuration', 'min' => 1, 'max' => 525600], $body['scan_interval_minutes']);
+        foreach (['pull_enabled', 'pull_interval_minutes', 'requests_per_run', 'requests_per_day'] as $name) {
+            $this->assertSame('configuration', $body[$name]['source'], $name);
+        }
+        $this->assertSame([], $this->settingsTable(), 'reading writes nothing');
+    }
+
+    #[Test]
+    public function without_a_node_id_a_location_cannot_be_added(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        $this->asNode('');
+
+        $response = $this->addLocation($this->makeUser(), ['path' => $code]);
+
+        $this->assertNodeSettingRefusal($response, 'node_not_configured', [$code]);
+        $this->assertSame([], $this->settingsTable(), 'nothing written');
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
+    }
+
+    #[Test]
+    public function without_a_node_id_the_refusal_comes_before_an_invalid_path(): void
+    {
+        $this->asNode('');
+
+        $this->assertNodeSettingRefusal($this->addLocation($this->makeUser(), ['path' => 'relative']), 'node_not_configured');
+        $this->assertSame([], $this->settingsTable());
+    }
+}

@@ -40,6 +40,8 @@ final class PortfolioOperations
         ['projectPortfolio.settings.clear', 'DELETE', '/clarion-app/project-portfolio/settings/analysis-model', false],
         ['projectPortfolio.settings.test', 'POST', '/clarion-app/project-portfolio/settings/analysis-model/test', false],
         ['projectPortfolio.settings.testResult', 'GET', '/clarion-app/project-portfolio/settings/analysis-model/test', false],
+        ['projectPortfolio.nodeSettings.show', 'GET', '/clarion-app/project-portfolio/settings/node', false],
+        ['projectPortfolio.nodeSettings.addLocation', 'POST', '/clarion-app/project-portfolio/settings/node/allowed-locations', false],
     ];
 
     /**
@@ -75,6 +77,8 @@ final class PortfolioOperations
         'projectPortfolio.settings.clear'      => 'Clear this node\'s analysis model setting for the owner.',
         'projectPortfolio.settings.test'       => 'Start a test of the chosen analysis model.',
         'projectPortfolio.settings.testResult' => 'Show the result of the latest analysis model test.',
+        'projectPortfolio.nodeSettings.show'        => 'Show this node\'s portfolio settings: allowed locations, pulling, intervals and model request limits.',
+        'projectPortfolio.nodeSettings.addLocation' => 'Add an allowed location on this node.',
     ];
 
     /** The sentence that closes the description of every operation not offered. */
@@ -162,7 +166,8 @@ final class PortfolioOperations
 
     /**
      * A request body the row's own request rules accept. The add and the
-     * move need `path` (a directory under the allowed roots); the model
+     * move need `path` (a directory under the allowed roots), the allowed
+     * location add a `path` not listed yet; the model
      * save and test need `server_id` and `model`.
      *
      * @param array{0: string, 1: string, 2: string, 3: bool} $row
@@ -173,7 +178,8 @@ final class PortfolioOperations
     {
         return match ($row[0]) {
             'projectPortfolio.projects.store',
-            'projectPortfolio.projects.move'     => ['path' => self::required($row, $values, 'path')],
+            'projectPortfolio.projects.move',
+            'projectPortfolio.nodeSettings.addLocation' => ['path' => self::required($row, $values, 'path')],
             'projectPortfolio.projects.update'   => ['name' => $values['name'] ?? 'Renamed project'],
             'projectPortfolio.projects.pulling'  => ['enabled' => $values['enabled'] ?? false],
             'projectPortfolio.settings.update',

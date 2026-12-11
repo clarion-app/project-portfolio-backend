@@ -24,8 +24,8 @@ enum PathRefusal: string
         return match ($this) {
             self::Invalid            => 'Enter the full path of a directory, starting with "/" and no longer than 4,096 bytes.',
             self::NodeNotConfigured => 'This node has no node id yet, so it cannot hold projects. The node owner must finish the node\'s setup.',
-            self::NoAllowedLocations => 'No locations are allowed on this node yet. The node owner must set PROJECT_PORTFOLIO_ALLOWED_ROOTS before projects can be added.',
-            self::OutsideAllowed     => 'That path lies outside the locations this node allows. The node owner sets them in PROJECT_PORTFOLIO_ALLOWED_ROOTS.',
+            self::NoAllowedLocations => 'No allowed location on this node exists yet. Add one under Allowed locations on the Portfolio settings screen before adding projects.',
+            self::OutsideAllowed     => 'That path lies outside the locations this node allows. They are listed under Allowed locations on the Portfolio settings screen.',
             self::NotFound          => 'That path does not exist on this node.',
             self::NotDirectory      => 'That path is not a directory.',
             self::Unreadable        => 'That directory cannot be read. The operating system account that runs Clarion\'s background work needs read access to it.',

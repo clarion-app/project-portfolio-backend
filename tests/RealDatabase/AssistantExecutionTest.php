@@ -683,6 +683,7 @@ class AssistantExecutionTest extends RealDatabaseTestCase
         $body = PortfolioOperations::bodyFor($row, match ($row[0]) {
             'projectPortfolio.projects.store' => ['path' => $this->newDirectory('added-here')],
             'projectPortfolio.projects.move'  => ['path' => $this->newDirectory('moved-here')],
+            'projectPortfolio.nodeSettings.addLocation' => ['path' => $this->newDirectory('allowed-here')],
             'projectPortfolio.settings.update',
             'projectPortfolio.settings.test'  => ['server_id' => $this->serverId, 'model' => self::OTHER_MODEL],
             default                           => [],

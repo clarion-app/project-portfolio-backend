@@ -31,7 +31,7 @@ use Tests\TestCase;
  * before the request rules, the controller and any query, and changes
  * nothing. The four offered operations answer the assistant as they answer
  * the screens, without looking the token up. Screens, whatever token they
- * hold, reach all seventeen exactly as before.
+ * hold, reach all nineteen exactly as before.
  *
  * The assistant is the owner signed in with a real Passport access token
  * named `McpToolCall`, built from its stored row as Passport's guard builds
@@ -61,6 +61,8 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.settings.clear'       => 200,
         'projectPortfolio.settings.test'        => 202,
         'projectPortfolio.settings.testResult'  => 200,
+        'projectPortfolio.nodeSettings.show'        => 200,
+        'projectPortfolio.nodeSettings.addLocation' => 200,
     ];
 
     /** The operations that change what is stored when a screen calls them. */
@@ -77,6 +79,7 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.settings.update',
         'projectPortfolio.settings.clear',
         'projectPortfolio.settings.test',
+        'projectPortfolio.nodeSettings.addLocation',
     ];
 
     /** The operations whose request rules refuse an empty body (422). */
@@ -87,6 +90,7 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.projects.move',
         'projectPortfolio.settings.update',
         'projectPortfolio.settings.test',
+        'projectPortfolio.nodeSettings.addLocation',
     ];
 
     /** Every table a portfolio operation writes. */
@@ -94,6 +98,7 @@ class AssistantRefusalTest extends TestCase
         'project_portfolio_projects',
         'project_portfolio_locations',
         'project_portfolio_settings',
+        'project_portfolio_node_settings',
         'project_portfolio_describe_lanes',
         'project_portfolio_description_requests',
         'project_portfolio_model_tests',
@@ -209,7 +214,7 @@ class AssistantRefusalTest extends TestCase
         ];
     }
 
-    // --- the assistant on the thirteen not offered ---
+    // --- the assistant on the fifteen not offered ---
 
     #[Test]
     #[DataProvider('notOffered')]
@@ -568,6 +573,7 @@ class AssistantRefusalTest extends TestCase
         return PortfolioOperations::bodyFor($row, match ($row[0]) {
             'projectPortfolio.projects.store' => ['path' => $this->newDirectory('added-here')],
             'projectPortfolio.projects.move'  => ['path' => $this->newDirectory('moved-here')],
+            'projectPortfolio.nodeSettings.addLocation' => ['path' => $this->newDirectory('allowed-here')],
             'projectPortfolio.settings.update',
             'projectPortfolio.settings.test'  => ['server_id' => $this->serverId, 'model' => self::OTHER_MODEL],
             default                           => [],

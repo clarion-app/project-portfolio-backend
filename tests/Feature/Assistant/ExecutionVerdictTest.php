@@ -17,7 +17,7 @@ use Tests\Support\PortfolioOperations;
 use Tests\TestCase;
 
 /**
- * What llm-client's real call validator says about each of the seventeen
+ * What llm-client's real call validator says about each of the nineteen
  * portfolio operations, and the execution denylist the package contributes.
  *
  * The description is the really generated one, in both boot orders. The
@@ -62,6 +62,8 @@ class ExecutionVerdictTest extends TestCase
         'projectPortfolio.settings.clear'       => 'reject',
         'projectPortfolio.settings.test'        => 'reject',
         'projectPortfolio.settings.testResult'  => 'reject',
+        'projectPortfolio.nodeSettings.show'        => 'reject',
+        'projectPortfolio.nodeSettings.addLocation' => 'reject',
     ];
 
     /** Rows whose verdict is llm-client's current, weak one; the route refuses them. */

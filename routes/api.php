@@ -1,6 +1,7 @@
 <?php
 
 use ClarionApp\ProjectPortfolio\Http\Controllers\AnalysisSettingsController;
+use ClarionApp\ProjectPortfolio\Http\Controllers\NodeSettingsController;
 use ClarionApp\ProjectPortfolio\Http\Controllers\ProjectController;
 use ClarionApp\ProjectPortfolio\Http\Middleware\AnswersJson;
 use ClarionApp\ProjectPortfolio\Http\Middleware\RefusesUnofferedAssistantCalls;
@@ -25,4 +26,7 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api', RefusesUnofferedA
     Route::delete('settings/analysis-model', [AnalysisSettingsController::class, 'clear'])->name('projectPortfolio.settings.clear');
     Route::post('settings/analysis-model/test', [AnalysisSettingsController::class, 'test'])->name('projectPortfolio.settings.test');
     Route::get('settings/analysis-model/test', [AnalysisSettingsController::class, 'testResult'])->name('projectPortfolio.settings.testResult');
+
+    Route::get('settings/node', [NodeSettingsController::class, 'show'])->name('projectPortfolio.nodeSettings.show');
+    Route::post('settings/node/allowed-locations', [NodeSettingsController::class, 'addLocation'])->name('projectPortfolio.nodeSettings.addLocation');
 });

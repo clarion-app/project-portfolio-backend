@@ -95,11 +95,22 @@ final class NodeSettings
         return self::fromConfiguration(NodeIdentity::current());
     }
 
+    /**
+     * The configured allowed locations and whether all of them could be
+     * saved (the start of a first change from configuration).
+     *
+     * @return array{0: list<string>, 1: bool}
+     */
+    public static function configuredLocations(): array
+    {
+        return LocationRules::fromConfiguration((string) config('project-portfolio.allowed_roots', ''));
+    }
+
     private static function fromConfiguration(?string $nodeId): EffectiveSettings
     {
         $c = SettingSource::Configuration;
 
-        [$locations] = LocationRules::fromConfiguration((string) config('project-portfolio.allowed_roots', ''));
+        [$locations] = self::configuredLocations();
 
         return new EffectiveSettings(
             nodeId: $nodeId,
@@ -187,7 +198,7 @@ final class NodeSettings
      *
      * @return list<string>|null
      */
-    private static function savedLocations(mixed $raw): ?array
+    public static function savedLocations(mixed $raw): ?array
     {
         if (! is_string($raw)) {
             return null;

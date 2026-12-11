@@ -17,7 +17,7 @@ use Tests\TestCase;
  * orders.
  *
  * Exactly four operations are offered (list, show, change notes, scan now),
- * each with its fixed summary. The other thirteen stay documented for people,
+ * each with its fixed summary. The other fifteen stay documented for people,
  * without a summary, with a description that opens with a plain sentence and
  * closes with "Not offered to the assistant.". A route added later under the
  * package prefix is hidden until it is deliberately offered.
@@ -72,12 +72,12 @@ class AssistantOfferingTest extends TestCase
     ];
 
     // ---------------------------------------------------------------
-    // exactly the seventeen operations
+    // exactly the nineteen operations
     // ---------------------------------------------------------------
 
     #[DataProvider('bootOrders')]
     #[Test]
-    public function the_description_holds_exactly_the_seventeen_portfolio_operations(string $order): void
+    public function the_description_holds_exactly_the_nineteen_portfolio_operations(string $order): void
     {
         $this->useBootOrder($order);
 
@@ -100,7 +100,7 @@ class AssistantOfferingTest extends TestCase
             "[$order] portfolio operations in the description: extra or changed = [".implode('; ', $extra)
                 .'], missing or changed = ['.implode('; ', $missing).']'
         );
-        $this->assertCount(17, $actual, "[$order] the description holds seventeen portfolio operations, no more, no fewer");
+        $this->assertCount(19, $actual, "[$order] the description holds nineteen portfolio operations, no more, no fewer");
     }
 
     // ---------------------------------------------------------------
@@ -126,7 +126,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // the thirteen not offered: no summary, a plain first sentence, the closing mark
+    // the fifteen not offered: no summary, a plain first sentence, the closing mark
     // ---------------------------------------------------------------
 
     #[DataProvider('bootOrders')]
