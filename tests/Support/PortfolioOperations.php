@@ -44,6 +44,8 @@ final class PortfolioOperations
         ['projectPortfolio.nodeSettings.update', 'PUT', '/clarion-app/project-portfolio/settings/node/{setting}', false],
         ['projectPortfolio.nodeSettings.reset', 'DELETE', '/clarion-app/project-portfolio/settings/node/{setting}', false],
         ['projectPortfolio.nodeSettings.addLocation', 'POST', '/clarion-app/project-portfolio/settings/node/allowed-locations', false],
+        ['projectPortfolio.nodeSettings.removal', 'GET', '/clarion-app/project-portfolio/settings/node/allowed-locations/{key}/removal', false],
+        ['projectPortfolio.nodeSettings.removeLocation', 'DELETE', '/clarion-app/project-portfolio/settings/node/allowed-locations/{key}', false],
     ];
 
     /**
@@ -83,10 +85,19 @@ final class PortfolioOperations
         'projectPortfolio.nodeSettings.update'      => 'Save one of this node\'s portfolio settings.',
         'projectPortfolio.nodeSettings.reset'       => 'Reset one of this node\'s portfolio settings to the node\'s configuration.',
         'projectPortfolio.nodeSettings.addLocation' => 'Add an allowed location on this node.',
+        'projectPortfolio.nodeSettings.removal'     => 'Count this node\'s projects that only this allowed location allows.',
+        'projectPortfolio.nodeSettings.removeLocation' => 'Remove an allowed location on this node.',
     ];
 
     /** The node setting a `{setting}` path parameter is filled with. */
     public const SAMPLE_SETTING = 'scan_interval_minutes';
+
+    /**
+     * The allowed location key a `{key}` path parameter is filled with when
+     * the caller names none: 64 lowercase hex characters, the only shape the
+     * route takes (the sha256 of "/srv/sample-location").
+     */
+    public const SAMPLE_KEY = '5acdbafce634cffe5af222dd9c4ae4a400d5b23b2a8ad7cc56269ec3ad19ae69';
 
     /** The sentence that closes the description of every operation not offered. */
     public const NOT_OFFERED_MARK = 'Not offered to the assistant.';
@@ -154,11 +165,12 @@ final class PortfolioOperations
 
     /**
      * The URL the row is served at (`/api` + its path), with `{id}` filled
-     * in and `{setting}` filled with SAMPLE_SETTING.
+     * in, `{setting}` filled with SAMPLE_SETTING and `{key}` with $key
+     * (SAMPLE_KEY when none is given).
      *
      * @param array{0: string, 1: string, 2: string, 3: bool} $row
      */
-    public static function pathFor(array $row, ?string $id = null): string
+    public static function pathFor(array $row, ?string $id = null, ?string $key = null): string
     {
         $path = '/api'.$row[2];
 
@@ -169,7 +181,7 @@ final class PortfolioOperations
             $path = str_replace('{id}', $id, $path);
         }
 
-        return str_replace('{setting}', self::SAMPLE_SETTING, $path);
+        return str_replace(['{setting}', '{key}'], [self::SAMPLE_SETTING, $key ?? self::SAMPLE_KEY], $path);
     }
 
     /**

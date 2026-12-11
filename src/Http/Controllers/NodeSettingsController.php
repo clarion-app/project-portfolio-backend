@@ -8,6 +8,7 @@ use ClarionApp\ProjectPortfolio\Http\Resources\NodeSettingsResource;
 use ClarionApp\ProjectPortfolio\Settings\NodeSettingRefusal;
 use ClarionApp\ProjectPortfolio\Settings\NodeSettings;
 use ClarionApp\ProjectPortfolio\Settings\NodeSettingsWriter;
+use ClarionApp\ProjectPortfolio\Settings\RemovalImpact;
 use ClarionApp\ProjectPortfolio\Support\NodeIdentity;
 use Illuminate\Http\JsonResponse;
 
@@ -51,6 +52,28 @@ class NodeSettingsController
     public function addLocation(AllowedLocationRequest $request): JsonResponse
     {
         return $this->answer($this->writer->addLocation(NodeIdentity::current(), $request->locationPath(), $request->confirmWholeDisk()));
+    }
+
+    /**
+     * Count this node's projects that only this allowed location allows.
+     */
+    public function removal(string $key): JsonResponse
+    {
+        $count = RemovalImpact::count(NodeIdentity::current(), $key);
+
+        if ($count instanceof NodeSettingRefusal) {
+            return response()->json($count->body(), 422);
+        }
+
+        return response()->json(['key' => $key, 'affected_projects' => $count]);
+    }
+
+    /**
+     * Remove an allowed location on this node.
+     */
+    public function removeLocation(string $key): JsonResponse
+    {
+        return $this->answer($this->writer->removeLocation(NodeIdentity::current(), $key));
     }
 
     /** The refusal's 422 body, or the full settings body as now in effect. */

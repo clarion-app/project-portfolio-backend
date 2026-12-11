@@ -128,4 +128,35 @@ class NodeSettingsNoNodeTest extends TestCase
         $this->assertSame([], $this->settingsTable(), 'nothing written');
         $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
     }
+
+    #[Test]
+    public function without_a_node_id_no_location_can_be_counted_or_removed(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        config(['project-portfolio.allowed_roots' => $code]);
+        $this->asNode('');
+        $user = $this->makeUser();
+        $shown = $this->showNodeSettings($user)->assertStatus(200)->json('allowed_locations.locations');
+        $this->assertSame([$code], array_column($shown, 'path'), 'premise: the configured location is shown');
+
+        foreach ([$shown[0]['key'], self::keyOf($code.'/never-listed')] as $key) {
+            $this->assertNodeSettingRefusal($this->locationRemoval($user, $key), 'node_not_configured');
+            $this->assertNodeSettingRefusal($this->removeLocation($user, $key), 'node_not_configured');
+        }
+        $this->assertSame([], $this->settingsTable(), 'nothing written');
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
+    }
+
+    #[Test]
+    public function without_a_node_id_the_refusal_comes_before_an_unsavable_configured_list(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        config(['project-portfolio.allowed_roots' => $code.":".$this->fixtures->root()."/a\x01b"]);
+        $this->asNode('');
+        $user = $this->makeUser();
+
+        $this->assertNodeSettingRefusal($this->locationRemoval($user, self::keyOf($code)), 'node_not_configured');
+        $this->assertNodeSettingRefusal($this->removeLocation($user, self::keyOf($code)), 'node_not_configured');
+        $this->assertSame([], $this->settingsTable());
+    }
 }

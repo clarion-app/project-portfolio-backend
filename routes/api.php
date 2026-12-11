@@ -35,4 +35,10 @@ Route::group(['middleware' => [AnswersJson::class, 'auth:api', RefusesUnofferedA
         ->whereIn('setting', ['pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day', 'allowed_locations'])
         ->name('projectPortfolio.nodeSettings.reset');
     Route::post('settings/node/allowed-locations', [NodeSettingsController::class, 'addLocation'])->name('projectPortfolio.nodeSettings.addLocation');
+    Route::get('settings/node/allowed-locations/{key}/removal', [NodeSettingsController::class, 'removal'])
+        ->where('key', '[0-9a-f]{64}')
+        ->name('projectPortfolio.nodeSettings.removal');
+    Route::delete('settings/node/allowed-locations/{key}', [NodeSettingsController::class, 'removeLocation'])
+        ->where('key', '[0-9a-f]{64}')
+        ->name('projectPortfolio.nodeSettings.removeLocation');
 });

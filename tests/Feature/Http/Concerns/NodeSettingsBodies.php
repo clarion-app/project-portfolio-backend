@@ -129,6 +129,24 @@ trait NodeSettingsBodies
         return $this->actingAs($user)->deleteJson($this->api('/settings/node/'.$setting));
     }
 
+    /** GET settings/node/allowed-locations/{key}/removal, unchecked. */
+    protected function locationRemoval(User $user, string $key): TestResponse
+    {
+        return $this->actingAs($user)->getJson($this->api('/settings/node/allowed-locations/'.$key.'/removal'));
+    }
+
+    /** DELETE settings/node/allowed-locations/{key}, unchecked. */
+    protected function removeLocation(User $user, string $key): TestResponse
+    {
+        return $this->actingAs($user)->deleteJson($this->api('/settings/node/allowed-locations/'.$key));
+    }
+
+    /** The key the API gives an entry: the lowercase hex sha256 of the entry as shown. */
+    protected static function keyOf(string $entry): string
+    {
+        return hash('sha256', $entry);
+    }
+
     /** Every row of the settings table, every column, as stored. */
     protected function settingsTable(): array
     {

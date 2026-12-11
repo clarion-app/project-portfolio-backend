@@ -104,6 +104,54 @@ class NodeSettingsConcurrencyTest extends RealDatabaseTestCase
         $this->assertSame([$code], json_decode((string) $row->allowed_locations, true), 'the add is kept');
     }
 
+    #[Test]
+    public function two_processes_adding_different_locations_at_once_both_keep_their_location(): void
+    {
+        $this->assertReady();
+        $this->requireForks();
+        $this->fixtures = new ProjectFixtures();
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $this->app['config']->set('project-portfolio.allowed_roots', '');
+        $this->createTheRow();
+
+        $results = $this->race([
+            'first'  => fn (User $user): array => $this->answer($this->actingAs($user)->postJson(self::API.'/settings/node/allowed-locations', ['path' => $a])),
+            'second' => fn (User $user): array => $this->answer($this->actingAs($user)->postJson(self::API.'/settings/node/allowed-locations', ['path' => $b])),
+        ], holdTheRow: true);
+
+        $this->assertSame(200, $results['first']['status'], 'first: '.json_encode($results['first']));
+        $this->assertSame(200, $results['second']['status'], 'second: '.json_encode($results['second']));
+        $this->assertTrue($this->metAtTheRow, 'premise: both adds waited on the row together');
+        $saved = json_decode((string) DB::table(self::TABLE)->where('node_id', self::NODE_A)->value('allowed_locations'), true);
+        $this->assertCount(2, $saved, 'the second add started from the first one\'s list');
+        $this->assertEqualsCanonicalizing([$a, $b], $saved, 'both locations are kept');
+    }
+
+    #[Test]
+    public function a_first_add_and_a_first_removal_at_once_both_apply_over_the_configured_list(): void
+    {
+        $this->assertReady();
+        $this->requireForks();
+        $this->fixtures = new ProjectFixtures();
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $c = $this->fixtures->plainDir('c');
+        $this->app['config']->set('project-portfolio.allowed_roots', "{$a}:{$b}");
+        $this->createTheRow();
+
+        $results = $this->race([
+            'add'    => fn (User $user): array => $this->answer($this->actingAs($user)->postJson(self::API.'/settings/node/allowed-locations', ['path' => $c])),
+            'remove' => fn (User $user): array => $this->answer($this->actingAs($user)->deleteJson(self::API.'/settings/node/allowed-locations/'.hash('sha256', $a))),
+        ], holdTheRow: true);
+
+        $this->assertSame(200, $results['add']['status'], 'add: '.json_encode($results['add']));
+        $this->assertSame(200, $results['remove']['status'], 'remove: '.json_encode($results['remove']));
+        $this->assertTrue($this->metAtTheRow, 'premise: the add and the removal waited on the row together');
+        $saved = json_decode((string) DB::table(self::TABLE)->where('node_id', self::NODE_A)->value('allowed_locations'), true);
+        $this->assertSame([$b, $c], $saved, 'the configured list, without the removed entry, with the added one');
+    }
+
     // ------------------------------------------------------------------
 
     private function requireForks(): void

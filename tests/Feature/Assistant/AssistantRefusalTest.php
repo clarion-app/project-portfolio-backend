@@ -31,7 +31,7 @@ use Tests\TestCase;
  * before the request rules, the controller and any query, and changes
  * nothing. The four offered operations answer the assistant as they answer
  * the screens, without looking the token up. Screens, whatever token they
- * hold, reach all twenty-one exactly as before.
+ * hold, reach all twenty-three exactly as before.
  *
  * The assistant is the owner signed in with a real Passport access token
  * named `McpToolCall`, built from its stored row as Passport's guard builds
@@ -65,6 +65,8 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.nodeSettings.update'      => 200,
         'projectPortfolio.nodeSettings.reset'       => 200,
         'projectPortfolio.nodeSettings.addLocation' => 200,
+        'projectPortfolio.nodeSettings.removal'     => 200,
+        'projectPortfolio.nodeSettings.removeLocation' => 200,
     ];
 
     /** The operations that change what is stored when a screen calls them. */
@@ -84,6 +86,7 @@ class AssistantRefusalTest extends TestCase
         'projectPortfolio.nodeSettings.update',
         'projectPortfolio.nodeSettings.reset',
         'projectPortfolio.nodeSettings.addLocation',
+        'projectPortfolio.nodeSettings.removeLocation',
     ];
 
     /** The operations whose request rules refuse an empty body (422). */
@@ -599,7 +602,13 @@ class AssistantRefusalTest extends TestCase
     /** @param array{0: string, 1: string, 2: string, 3: bool} $row */
     private function urlFor(array $row): string
     {
-        return PortfolioOperations::pathFor($row, str_contains($row[2], '{id}') ? $this->projectId : null);
+        return PortfolioOperations::pathFor($row, str_contains($row[2], '{id}') ? $this->projectId : null, $this->listedKey());
+    }
+
+    /** The key of the one allowed location in effect (the run root, from the configuration). */
+    private function listedKey(): string
+    {
+        return hash('sha256', $this->repos->root());
     }
 
     /**

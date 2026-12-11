@@ -33,7 +33,7 @@ final class NodeSettingsResource
                 'max'       => LocationRules::MAX_ENTRIES,
                 'locations' => array_map(static fn (string $entry): array => [
                     'key'        => LocationRules::key($entry),
-                    'path'       => $entry,
+                    'path'       => self::shown($entry),
                     'status'     => LocationRules::status($entry),
                     'whole_disk' => LocationRules::wholeDisk($entry),
                 ], $settings->allowedLocations),
@@ -47,6 +47,20 @@ final class NodeSettingsResource
             'requests_per_run'      => self::number($settings->requestsPerRun, $settings->requestsPerRunSource, 0, NodeSettings::REQUESTS_MAX),
             'requests_per_day'      => self::number($settings->requestsPerDay, $settings->requestsPerDaySource, 0, NodeSettings::REQUESTS_MAX),
         ];
+    }
+
+    /**
+     * The entry as shown: itself, or, for a configured entry that is not
+     * valid UTF-8 (which a JSON body cannot carry), each invalid byte
+     * replaced by U+FFFD. Its key stays the key of the entry in effect.
+     */
+    private static function shown(string $entry): string
+    {
+        if (mb_check_encoding($entry, 'UTF-8')) {
+            return $entry;
+        }
+
+        return (string) json_decode(json_encode($entry, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), true, 2, JSON_THROW_ON_ERROR);
     }
 
     /** @return array{value: int, source: string, min: int, max: int} */

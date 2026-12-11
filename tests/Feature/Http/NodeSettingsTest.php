@@ -248,6 +248,37 @@ class NodeSettingsTest extends TestCase
     }
 
     #[Test]
+    public function a_configured_entry_that_is_not_valid_utf8_is_shown_with_replacement_characters(): void
+    {
+        $root = $this->fixtures->root();
+        $code = $this->fixtures->plainDir('code');
+        $raw = "{$root}/\xFF\xFEx";
+        config(['project-portfolio.allowed_roots' => "{$raw}:{$code}"]);
+        $user = $this->makeUser();
+
+        $response = $this->showNodeSettings($user);
+
+        $response->assertStatus(200);
+        $this->assertTrue(mb_check_encoding((string) $response->getContent(), 'UTF-8'), 'the body is valid UTF-8');
+        $body = $response->json();
+        $this->assertSame('configuration', $body['allowed_locations']['source']);
+        $shown = "{$root}/\u{FFFD}\u{FFFD}x";
+        $this->assertSame([$shown, $code], $this->shownPaths($body), 'each invalid byte shown as U+FFFD; the list keeps working and stays in order');
+        $location = $this->shownLocation($body, $shown);
+        $this->assertSame(self::LOCATION_KEYS, array_keys($location));
+        $this->assertSame(hash('sha256', $raw), $location['key'], 'keyed by the entry in effect, as every other entry is');
+        $this->assertSame('not_found', $location['status']);
+        $this->assertFalse($location['whole_disk']);
+        $this->assertSame(hash('sha256', $code), $this->shownLocation($body, $code)['key']);
+
+        // Asking about either shown key answers the fixed refusal, not an error.
+        foreach ([$location['key'], hash('sha256', $code)] as $key) {
+            $this->assertNodeSettingRefusal($this->locationRemoval($user, $key), 'configured_locations_unsavable');
+        }
+        $this->assertSame([], $this->settingsTable(), 'nothing is written');
+    }
+
+    #[Test]
     public function reading_the_settings_writes_nothing(): void
     {
         $user = $this->makeUser();

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\Http\Concerns\NodeSettingsBodies;
+use Tests\Feature\Scan\Concerns\ScanChecks;
 use Tests\Support\ProjectFixtures;
 use Tests\Support\SavesNodeSettings;
 use Tests\TestCase;
@@ -19,11 +20,20 @@ use Tests\TestCase;
  * is a directory. The first add copies the configured list. Each refusal is
  * a fixed sentence echoing nothing and leaves the settings table exactly as
  * it was.
+ *
+ * DELETE settings/node/allowed-locations/{key}: removing an allowed
+ * location by the key the settings body shows for it. The first removal
+ * from a configuration-sourced list saves the configured list minus the
+ * entry; removing the last entry leaves a saved empty list, and only a
+ * reset returns to the configuration. A removal changes no project or
+ * location row: those projects keep their records and are refused at
+ * their next check.
  */
 class AllowedLocationsTest extends TestCase
 {
     use NodeSettingsBodies;
     use SavesNodeSettings;
+    use ScanChecks;
 
     private ProjectFixtures $fixtures;
 
@@ -363,6 +373,455 @@ class AllowedLocationsTest extends TestCase
         config(['project-portfolio.allowed_roots' => "{$code}:".$this->fixtures->root()."/a\x01b"]);
 
         $this->assertNodeSettingRefusal($this->addLocation($this->makeUser(), ['path' => $code]), 'configured_locations_unsavable');
+    }
+
+    // --- the whole disk, the cap, nested and linked locations ---
+
+    /** @return array<string, array{0: string}> a path that is, or resolves to, the root directory ({link} = a link to /) */
+    public static function wholeDiskPaths(): array
+    {
+        return [
+            'the root directory'      => ['/'],
+            'the root, slash doubled' => ['//'],
+            'a link to the root'      => ['{link}'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('wholeDiskPaths')]
+    public function the_whole_disk_is_refused_until_confirmed_then_saved(string $typed): void
+    {
+        $path = $this->wholeDiskPath($typed);
+        $stored = $typed === '{link}' ? $path : '/';
+        $user = $this->makeUser();
+        $this->saveNodeSettings(['scan_interval_minutes' => 20]);
+        $before = $this->settingsTable();
+        Carbon::setTestNow(Carbon::now()->addMinute());
+
+        foreach ([[], ['confirm_whole_disk' => false], ['confirm_whole_disk' => 'true'], ['confirm_whole_disk' => 1]] as $unconfirmed) {
+            $response = $this->addLocation($user, ['path' => $path] + $unconfirmed);
+            $this->assertNodeSettingRefusal($response, 'confirm_whole_disk');
+            $this->assertSame($before, $this->settingsTable(), 'nothing is saved before the whole disk is confirmed: '.json_encode($unconfirmed));
+        }
+
+        $body = $this->addLocation($user, ['path' => $path, 'confirm_whole_disk' => true])->assertStatus(200)->json();
+
+        $this->assertSame([$stored], $this->savedLocations(), 'saved once confirmed');
+        $this->assertSame(
+            ['key' => self::keyOf($stored), 'path' => $stored, 'status' => 'directory', 'whole_disk' => true],
+            $this->shownLocation($body, $stored),
+        );
+    }
+
+    #[Test]
+    public function the_hundredth_location_is_accepted_and_the_hundred_and_first_refused(): void
+    {
+        $root = $this->fixtures->root();
+        $this->saveAllowedLocations(...array_map(fn (int $i): string => "{$root}/entry-{$i}", range(1, 99)));
+
+        $this->addLocation($this->makeUser(), ['path' => "{$root}/entry-100"])->assertStatus(200);
+        $this->assertCount(100, $this->savedLocations(), 'the hundredth is saved');
+        $before = $this->settingsTable();
+        Carbon::setTestNow(Carbon::now()->addMinute());
+
+        $refused = $this->addLocation($this->makeUser(), ['path' => "{$root}/entry-101"]);
+
+        $this->assertNodeSettingRefusal($refused, 'too_many_locations');
+        $this->assertSame($before, $this->settingsTable(), 'the hundred and first is not saved');
+    }
+
+    #[Test]
+    public function the_cap_is_refused_before_the_whole_disk_question(): void
+    {
+        $root = $this->fixtures->root();
+        $this->saveAllowedLocations(...array_map(fn (int $i): string => "{$root}/entry-{$i}", range(1, 100)));
+
+        $this->assertNodeSettingRefusal($this->addLocation($this->makeUser(), ['path' => '/']), 'too_many_locations');
+    }
+
+    #[Test]
+    public function a_path_beneath_a_listed_location_may_be_added(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        $team = $this->fixtures->plainDir('code/team');
+        $this->saveAllowedLocations($code);
+
+        $body = $this->addLocation($this->makeUser(), ['path' => $team])->assertStatus(200)->json();
+
+        $this->assertSame([$code, $team], $this->savedLocations());
+        $this->assertSame([$code, $team], $this->shownPaths($body));
+    }
+
+    #[Test]
+    public function a_location_written_through_a_link_allows_the_projects_beneath_its_target(): void
+    {
+        $real = $this->fixtures->plainDir('real');
+        $project = $this->fixtures->plainDir('real/alpha');
+        $link = $this->fixtures->symlink($this->fixtures->root(), 'linked', $real);
+        $outside = $this->fixtures->plainDir('outside');
+        $user = $this->makeUser();
+
+        $body = $this->addLocation($user, ['path' => $link])->assertStatus(200)->json();
+        $this->assertSame([$link], $this->savedLocations(), 'the link is stored as typed, not resolved');
+        $this->assertSame('directory', $this->shownLocation($body, $link)['status']);
+
+        $this->actingAs($user)->postJson($this->api('/projects'), ['path' => $project])->assertStatus(201);
+        $refused = $this->actingAs($user)->postJson($this->api('/projects'), ['path' => $outside])->assertStatus(422);
+        $this->assertSame('outside_allowed', $refused->json('reason'));
+    }
+
+    // --- remove ---
+
+    #[Test]
+    public function removing_a_location_saves_the_list_without_it_and_answers_the_full_body(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 09:00:00', 'UTC'));
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $c = $this->fixtures->plainDir('c');
+        $this->saveNodeSettings(['allowed_locations' => [$a, $b, $c], 'scan_interval_minutes' => 33]);
+        $before = $this->nodeSettingsRow();
+        Carbon::setTestNow(Carbon::parse('2026-12-10 10:00:00', 'UTC'));
+        $user = $this->makeUser();
+
+        $body = $this->removeLocation($user, self::keyOf($b))->assertStatus(200)->json();
+
+        $this->assertSame(self::BODY_KEYS, array_keys($body), 'the full settings body');
+        $this->assertSame('settings', $body['allowed_locations']['source']);
+        $this->assertSame([$a, $c], $this->shownPaths($body));
+        $this->assertSame([$a, $c], $this->savedLocations());
+        $this->assertTrue(Carbon::parse($body['changed_at'])->equalTo(Carbon::now()), 'changed_at is the time of the removal');
+        $after = $this->nodeSettingsRow();
+        foreach (['node_id', 'pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day', 'created_at'] as $column) {
+            $this->assertSame($before[$column], $after[$column], "{$column} is unchanged");
+        }
+        $this->assertSame($body, $this->showNodeSettings($user)->assertStatus(200)->json(), 'GET shows what the removal answered');
+    }
+
+    #[Test]
+    public function the_first_removal_from_the_configured_list_saves_the_configured_list_without_it(): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $c = $this->fixtures->plainDir('c');
+        config(['project-portfolio.allowed_roots' => "{$a}:{$b}:{$c}"]);
+
+        $body = $this->removeLocation($this->makeUser(), self::keyOf($b))->assertStatus(200)->json();
+
+        $this->assertSame([$a, $c], $this->savedLocations(), 'the configured entries without the removed one');
+        $this->assertSame('settings', $body['allowed_locations']['source']);
+        $this->assertSame([$a, $c], $this->shownPaths($body));
+    }
+
+    #[Test]
+    public function every_shown_configured_entry_is_removed_by_its_shown_key(): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $ab = $this->fixtures->plainDir('a/b');
+        config(['project-portfolio.allowed_roots' => "{$a}/:{$a}//b:{$a}"]);
+        $user = $this->makeUser();
+
+        $shown = $this->showNodeSettings($user)->assertStatus(200)->json('allowed_locations.locations');
+        $this->assertSame([$a, $ab], array_column($shown, 'path'), 'premise: shown once each, normalised');
+
+        foreach ($shown as $entry) {
+            $this->resetSetting($user, 'allowed_locations')->assertStatus(200);
+            $this->assertNull($this->savedLocations(), 'premise: nothing saved');
+
+            $response = $this->removeLocation($user, $entry['key']);
+
+            $response->assertStatus(200);
+            $expected = array_values(array_diff([$a, $ab], [$entry['path']]));
+            $this->assertSame($expected, $this->savedLocations(), "the key shown for {$entry['path']} removes it");
+            $this->assertSame($expected, $this->shownPaths($response->json()));
+        }
+    }
+
+    /** @return array<string, array{0: string}> a saved allowed_locations value failing its read rule */
+    public static function unreadableSavedLists(): array
+    {
+        return [
+            'malformed JSON'   => ['["/srv/code"'],
+            'a relative entry' => ['["relative/entry"]'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unreadableSavedLists')]
+    public function an_add_to_an_unreadable_saved_list_starts_from_the_configured_list(string $saved): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $c = $this->fixtures->plainDir('c');
+        config(['project-portfolio.allowed_roots' => "{$a}:{$b}"]);
+        $this->saveNodeSettings(['allowed_locations' => $saved]);
+
+        $this->addLocation($this->makeUser(), ['path' => $c])->assertStatus(200);
+
+        $this->assertSame([$a, $b, $c], $this->savedLocations());
+    }
+
+    #[Test]
+    #[DataProvider('unreadableSavedLists')]
+    public function a_removal_from_an_unreadable_saved_list_starts_from_the_configured_list(string $saved): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        config(['project-portfolio.allowed_roots' => "{$a}:{$b}"]);
+        $this->saveNodeSettings(['allowed_locations' => $saved]);
+        $user = $this->makeUser();
+        $shown = $this->showNodeSettings($user)->assertStatus(200)->json();
+        $this->assertSame([$a, $b], $this->shownPaths($shown), 'premise: the configured list is shown');
+
+        $body = $this->removeLocation($user, $this->shownLocation($shown, $a)['key'])->assertStatus(200)->json();
+
+        $this->assertSame([$b], $this->savedLocations(), 'the configured list without the removed entry');
+        $this->assertSame([$b], $this->shownPaths($body));
+    }
+
+    #[Test]
+    public function removing_the_last_location_leaves_a_saved_empty_list_until_reset(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        $configured = $this->fixtures->plainDir('configured');
+        $project = $this->fixtures->plainDir('code/alpha');
+        config(['project-portfolio.allowed_roots' => $configured]);
+        $user = $this->makeUser();
+        $this->addLocation($user, ['path' => $code])->assertStatus(200);
+        $this->removeLocation($user, self::keyOf($configured))->assertStatus(200);
+        $this->assertSame([$code], $this->savedLocations(), 'premise: only the screen\'s location is left');
+
+        $body = $this->removeLocation($user, self::keyOf($code))->assertStatus(200)->json();
+
+        $this->assertSame([], $this->savedLocations(), 'a saved empty list, not "not saved"');
+        $this->assertSame(['source' => 'settings', 'max' => 100, 'locations' => []], $body['allowed_locations']);
+        $this->assertFalse($this->projectList($user)['meta']['adding_enabled'], 'nothing is allowed');
+        $refused = $this->actingAs($user)->postJson($this->api('/projects'), ['path' => $project])->assertStatus(422);
+        $this->assertSame('no_allowed_locations', $refused->json('reason'), 'the configured location does not come back by itself');
+
+        $reset = $this->resetSetting($user, 'allowed_locations')->assertStatus(200)->json();
+
+        $this->assertNull($this->savedLocations(), 'only a reset returns to the configuration');
+        $this->assertSame('configuration', $reset['allowed_locations']['source']);
+        $this->assertSame([$configured], $this->shownPaths($reset));
+    }
+
+    #[Test]
+    public function removing_the_only_configured_location_leaves_a_saved_empty_list(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        config(['project-portfolio.allowed_roots' => $code]);
+
+        $body = $this->removeLocation($this->makeUser(), self::keyOf($code))->assertStatus(200)->json();
+
+        $this->assertSame([], $this->savedLocations());
+        $this->assertSame('settings', $body['allowed_locations']['source']);
+        $this->assertSame([], $body['allowed_locations']['locations']);
+    }
+
+    #[Test]
+    public function a_key_that_is_not_listed_is_refused_and_nothing_changes(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        $this->saveAllowedLocations($code);
+        $before = $this->settingsTable();
+        Carbon::setTestNow(Carbon::now()->addMinute());
+        $user = $this->makeUser();
+
+        foreach ([self::keyOf($code.'/elsewhere'), self::keyOf($code.'/'), str_repeat('0', 64)] as $key) {
+            $this->assertNodeSettingRefusal($this->removeLocation($user, $key), 'location_not_listed');
+            $this->assertNodeSettingRefusal($this->locationRemoval($user, $key), 'location_not_listed');
+            $this->assertSame($before, $this->settingsTable(), 'a refusal writes nothing');
+        }
+    }
+
+    #[Test]
+    public function a_key_removed_already_is_refused(): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $this->saveAllowedLocations($a, $b);
+        $user = $this->makeUser();
+        $this->removeLocation($user, self::keyOf($a))->assertStatus(200);
+
+        $this->assertNodeSettingRefusal($this->removeLocation($this->makeUser(), self::keyOf($a)), 'location_not_listed');
+        $this->assertSame([$b], $this->savedLocations());
+    }
+
+    #[Test]
+    #[DataProvider('unsavableConfigurations')]
+    public function an_unsavable_configured_list_refuses_the_first_removal(string $configured): void
+    {
+        $root = $this->fixtures->root();
+        $many = implode(':', array_map(fn (int $i) => "{$root}/entry-{$i}", range(1, 101)));
+        $value = str_replace(['{root}', '{many}'], [$root, $many], $configured);
+        config(['project-portfolio.allowed_roots' => $value]);
+        $this->saveNodeSettings(['scan_interval_minutes' => 20]);
+        $before = $this->settingsTable();
+        $user = $this->makeUser();
+        // The key of the first configured entry, as the settings body shows it.
+        $listed = self::keyOf(trim(explode(':', $value)[0]));
+
+        foreach ([$listed, self::keyOf($root.'/never-listed')] as $key) {
+            $this->assertNodeSettingRefusal($this->removeLocation($user, $key), 'configured_locations_unsavable');
+            $this->assertNodeSettingRefusal($this->locationRemoval($user, $key), 'configured_locations_unsavable');
+        }
+        $this->assertSame($before, $this->settingsTable(), 'nothing is copied or removed');
+    }
+
+    /** @return array<string, array{0: string}> a key the route does not take */
+    public static function malformedKeys(): array
+    {
+        return [
+            'short'             => [str_repeat('a', 63)],
+            'long'              => [str_repeat('a', 65)],
+            'upper-case hex'    => [strtoupper(hash('sha256', '/srv/code'))],
+            'not hex'           => [str_repeat('g', 64)],
+            'a word'            => ['code'],
+            'an encoded path'   => ['%2Fsrv%2Fcode'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('malformedKeys')]
+    public function a_key_of_another_shape_is_not_found_and_nothing_runs(string $key): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        $this->saveAllowedLocations($code);
+        $before = $this->settingsTable();
+        Carbon::setTestNow(Carbon::now()->addMinute());
+        $user = $this->makeUser();
+
+        foreach (['DELETE' => $this->removeLocation($user, $key), 'removal' => $this->locationRemoval($user, $key)] as $label => $response) {
+            $this->assertSame(404, $response->status(), "{$label}: ".$response->getContent());
+            $this->assertNotContains($response->json('reason'), array_keys(self::NODE_SETTING_REFUSALS), "{$label}: no node settings answer");
+        }
+        $this->assertSame($before, $this->settingsTable(), 'nothing written');
+        $this->assertSame([$code], $this->savedLocations());
+    }
+
+    #[Test]
+    public function without_sign_in_no_location_is_counted_or_removed(): void
+    {
+        $code = $this->fixtures->plainDir('code');
+        $this->saveAllowedLocations($code);
+        $before = $this->settingsTable();
+        $key = self::keyOf($code);
+        $bad = ['Authorization' => 'Bearer not-a-real-token'];
+
+        $requests = [
+            'removal, no token'       => fn () => $this->getJson($this->api('/settings/node/allowed-locations/'.$key.'/removal')),
+            'removal, invalid token'  => fn () => $this->withHeaders($bad)->getJson($this->api('/settings/node/allowed-locations/'.$key.'/removal')),
+            'DELETE, no token'        => fn () => $this->deleteJson($this->api('/settings/node/allowed-locations/'.$key)),
+            'DELETE, invalid token'   => fn () => $this->withHeaders($bad)->deleteJson($this->api('/settings/node/allowed-locations/'.$key)),
+        ];
+        foreach ($requests as $label => $send) {
+            $response = $send();
+            $this->assertSame(401, $response->status(), $label.': '.$response->getContent());
+            $this->assertNull($response->json('affected_projects'), $label.': nothing counted');
+            $this->assertSame($before, $this->settingsTable(), $label.': nothing written');
+        }
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing queued');
+    }
+
+    #[Test]
+    public function any_signed_in_user_adds_and_removes_locations_another_user_added(): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $first = $this->makeUser();
+        $second = $this->makeUser();
+        $this->addLocation($first, ['path' => $a])->assertStatus(200);
+        $this->addLocation($first, ['path' => $b])->assertStatus(200);
+
+        $this->locationRemoval($second, self::keyOf($a))->assertStatus(200);
+        $this->removeLocation($second, self::keyOf($a))->assertStatus(200);
+        $c = $this->fixtures->plainDir('c');
+        $this->addLocation($second, ['path' => $c])->assertStatus(200);
+        $this->removeLocation($first, self::keyOf($c))->assertStatus(200);
+
+        $this->assertSame([$b], $this->savedLocations(), 'the node\'s one list, changed by either user');
+    }
+
+    #[Test]
+    public function a_removal_publishes_nothing(): void
+    {
+        $a = $this->fixtures->plainDir('a');
+        $b = $this->fixtures->plainDir('b');
+        $this->saveAllowedLocations($a, $b);
+        $user = $this->makeUser();
+        $bridge = $this->enableRecordingBridge();
+
+        $this->locationRemoval($user, self::keyOf($a))->assertStatus(200);
+        $this->removeLocation($user, self::keyOf($a))->assertStatus(200);
+
+        $this->assertSame([$b], $this->savedLocations(), 'premise: the removal happened');
+        $this->assertSame([], $bridge->published, 'node settings are never shared with other nodes');
+    }
+
+    #[Test]
+    public function a_removal_changes_no_project_and_its_projects_are_refused_at_their_next_check(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-10 09:00:00', 'UTC'));
+        config(['project-portfolio.scan_interval_minutes' => 15]);
+        $code = $this->fixtures->plainDir('code');
+        $kept = $this->fixtures->plainDir('kept');
+        $alpha = $this->fixtures->plainDir('code/alpha');
+        $beta = $this->fixtures->plainDir('code/beta');
+        $gamma = $this->fixtures->plainDir('kept/gamma');
+        $owner = $this->makeUser();
+        $this->addLocation($owner, ['path' => $code])->assertStatus(200);
+        $this->addLocation($owner, ['path' => $kept])->assertStatus(200);
+        $alphaId = $this->addAndCheck($alpha, $owner);
+        $betaId = $this->addAndCheck($beta, $this->makeUser());
+        $gammaId = $this->addAndCheck($gamma, $owner);
+        $this->assertNoFailedJobs();
+        foreach ([$alphaId, $betaId, $gammaId] as $id) {
+            $this->assertNull($this->locationRow($id)['error_code'], 'premise: checked clean');
+        }
+        $projects = $this->tableRows('project_portfolio_projects');
+        $locations = $this->tableRows('project_portfolio_locations');
+        Carbon::setTestNow(Carbon::now()->addMinute());
+
+        $this->assertSame(2, $this->locationRemoval($owner, self::keyOf($code))->assertStatus(200)->json('affected_projects'));
+        $this->removeLocation($owner, self::keyOf($code))->assertStatus(200);
+
+        $this->assertSame([$kept], $this->savedLocations(), 'premise: the location is removed');
+        $this->assertSame($projects, $this->tableRows('project_portfolio_projects'), 'no project row changes');
+        $this->assertSame($locations, $this->tableRows('project_portfolio_locations'), 'no location row changes');
+        $this->assertSame(0, DB::table('jobs')->count(), 'nothing is queued by the removal');
+
+        Carbon::setTestNow(Carbon::now()->addMinutes(16));
+        $this->assertSame(0, $this->runScan());
+
+        foreach ([$alphaId, $betaId] as $id) {
+            $this->assertSame('outside_allowed', $this->locationRow($id)['error_code'], 'refused at its next check');
+            $this->assertNull($this->projectRow($id)['deleted_at'], 'the project keeps its record');
+        }
+        $this->assertNull($this->locationRow($gammaId)['error_code'], 'a project under the remaining location is checked clean');
+        $this->assertSame(3, DB::table('project_portfolio_projects')->whereNull('deleted_at')->count());
+    }
+
+    /** $typed with {link} replaced by a link to the root directory made under the run root. */
+    private function wholeDiskPath(string $typed): string
+    {
+        if ($typed !== '{link}') {
+            return $typed;
+        }
+
+        return $this->fixtures->symlink($this->fixtures->root(), 'disk', '/');
+    }
+
+    /** @return list<array<string, mixed>> every row of $table, every column, in a fixed order */
+    private function tableRows(string $table): array
+    {
+        $order = $table === 'project_portfolio_projects' ? ['id'] : ['node_id', 'project_id'];
+        $query = DB::table($table);
+        foreach ($order as $column) {
+            $query->orderBy($column);
+        }
+
+        return $query->get()->map(fn ($row) => (array) $row)->all();
     }
 
     /** @return array<string, mixed> the decoded GET projects body */

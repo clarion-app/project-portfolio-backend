@@ -13,7 +13,8 @@ use PHPUnit\Framework\Attributes\Test;
  * Node settings at their limits on strict MariaDB, saved over HTTP and read
  * back over HTTP and from the row: the highest and lowest value of each
  * number setting, as a JSON integer and as a digit string, and pulling on
- * and off.
+ * and off; and the longest allowed locations list, 100 entries of 4,096
+ * bytes each holding multi-byte characters, quotes and backslashes.
  */
 #[Group('real-db')]
 class NodeSettingsLengthTest extends RealDatabaseTestCase
@@ -84,6 +85,55 @@ class NodeSettingsLengthTest extends RealDatabaseTestCase
             $this->assertSame($value, $body[$setting]['value'], $setting);
             $this->assertSame('settings', $body[$setting]['source'], $setting);
         }
+    }
+
+    #[Test]
+    public function a_hundred_locations_of_the_longest_length_are_saved_and_read_back_equal(): void
+    {
+        $this->assertReady();
+        $user = $this->user();
+        $paths = array_map(fn (int $i): string => self::longestPath($i), range(1, 100));
+        foreach ($paths as $path) {
+            $this->assertSame(4096, strlen($path), 'premise: 4,096 bytes');
+            $this->assertTrue(mb_check_encoding($path, 'UTF-8'), 'premise: valid UTF-8');
+        }
+
+        foreach ($paths as $i => $path) {
+            $response = $this->actingAs($user)->postJson(self::API.'/settings/node/allowed-locations', ['path' => $path]);
+            $this->assertSame(200, $response->getStatusCode(), 'add #'.($i + 1).': '.substr((string) $response->getContent(), 0, 300));
+        }
+
+        $body = $this->actingAs($user)->getJson(self::API.'/settings/node')->assertStatus(200)->json('allowed_locations');
+        $this->assertSame('settings', $body['source']);
+        $this->assertSame($paths, array_column($body['locations'], 'path'), 'read back equal over HTTP, in order');
+        $this->assertSame(array_map(fn (string $p): string => hash('sha256', $p), $paths), array_column($body['locations'], 'key'));
+        $raw = (string) DB::table(self::TABLE)->where('node_id', self::NODE_A)->value('allowed_locations');
+        $this->assertSame($paths, json_decode($raw, true, 8, JSON_THROW_ON_ERROR), 'stored equal');
+
+        $refused = $this->actingAs($user)->postJson(self::API.'/settings/node/allowed-locations', ['path' => '/one-more']);
+        $this->assertSame(422, $refused->getStatusCode());
+        $this->assertSame('too_many_locations', $refused->json('reason'));
+
+        $removed = $this->actingAs($user)->deleteJson(self::API.'/settings/node/allowed-locations/'.hash('sha256', $paths[49]));
+        $this->assertSame(200, $removed->getStatusCode(), substr((string) $removed->getContent(), 0, 300));
+        $kept = array_values(array_diff_key($paths, [49 => true]));
+        $this->assertSame($kept, array_column($removed->json('allowed_locations.locations'), 'path'), 'the one removed, the rest equal');
+        $raw = (string) DB::table(self::TABLE)->where('node_id', self::NODE_A)->value('allowed_locations');
+        $this->assertSame($kept, json_decode($raw, true, 8, JSON_THROW_ON_ERROR));
+    }
+
+    /** A 4,096-byte absolute path, unique by $i, with multi-byte characters, quotes and backslashes. */
+    private static function longestPath(int $i): string
+    {
+        $path = sprintf('/locations-%03d/', $i).'naïve "quoted" \'single\' back\\slash\\\\ ünïcødé — 日本語 ';
+        while (strlen($path) + 2 <= 4096) {
+            $path .= 'é';
+        }
+        while (strlen($path) < 4096) {
+            $path .= 'a';
+        }
+
+        return $path;
     }
 
     private function user(): User

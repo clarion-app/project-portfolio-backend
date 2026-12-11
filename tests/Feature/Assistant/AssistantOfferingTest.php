@@ -72,12 +72,12 @@ class AssistantOfferingTest extends TestCase
     ];
 
     // ---------------------------------------------------------------
-    // exactly the twenty-one operations
+    // exactly the twenty-three operations
     // ---------------------------------------------------------------
 
     #[DataProvider('bootOrders')]
     #[Test]
-    public function the_description_holds_exactly_the_twenty_one_portfolio_operations(string $order): void
+    public function the_description_holds_exactly_the_twenty_three_portfolio_operations(string $order): void
     {
         $this->useBootOrder($order);
 
@@ -100,7 +100,7 @@ class AssistantOfferingTest extends TestCase
             "[$order] portfolio operations in the description: extra or changed = [".implode('; ', $extra)
                 .'], missing or changed = ['.implode('; ', $missing).']'
         );
-        $this->assertCount(21, $actual, "[$order] the description holds twenty-one portfolio operations, no more, no fewer");
+        $this->assertCount(23, $actual, "[$order] the description holds twenty-three portfolio operations, no more, no fewer");
     }
 
     // ---------------------------------------------------------------
@@ -195,7 +195,7 @@ class AssistantOfferingTest extends TestCase
             $this->assertStringStartsWith(self::ID_PREFIX, $id, "[$order] $id does not start with ".self::ID_PREFIX);
             $this->assertSame(1, $occurrences[$id] ?? 0, "[$order] $id must appear exactly once in the whole description");
 
-            $url = str_replace(['{id}', '{setting}'], [self::SAMPLE_ID, PortfolioOperations::SAMPLE_SETTING], '/api'.$path);
+            $url = str_replace(['{id}', '{setting}', '{key}'], [self::SAMPLE_ID, PortfolioOperations::SAMPLE_SETTING, PortfolioOperations::SAMPLE_KEY], '/api'.$path);
             $route = Route::getRoutes()->match(Request::create($url, $method));
             $this->assertSame($id, $route->getName(), "[$order] $method $url is served by a route whose name is not $id");
         }

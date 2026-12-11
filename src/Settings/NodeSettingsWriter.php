@@ -80,6 +80,40 @@ final class NodeSettingsWriter
     }
 
     /**
+     * Remove the allowed location whose key is $key from the list in
+     * effect, or answer why not. Refusals in order: node_not_configured,
+     * configured_locations_unsavable, location_not_listed.
+     */
+    public function removeLocation(?string $nodeId, string $key): ?NodeSettingRefusal
+    {
+        if ($nodeId === null) {
+            return NodeSettingRefusal::NodeNotConfigured;
+        }
+
+        NodeSetting::ensureForNode($nodeId);
+
+        return LockConflicts::retry(fn (): ?NodeSettingRefusal => DB::transaction(function () use ($nodeId, $key): ?NodeSettingRefusal {
+            $row = DB::table(self::TABLE)->where('node_id', $nodeId)->lockForUpdate()->first();
+
+            [$list, $savable] = self::listInEffect($row?->allowed_locations ?? null);
+
+            if (! $savable) {
+                return NodeSettingRefusal::ConfiguredLocationsUnsavable;
+            }
+
+            $remaining = array_values(array_filter($list, static fn (string $entry): bool => LocationRules::key($entry) !== $key));
+
+            if (count($remaining) === count($list)) {
+                return NodeSettingRefusal::LocationNotListed;
+            }
+
+            self::writeList($nodeId, $remaining);
+
+            return null;
+        }));
+    }
+
+    /**
      * Save one scalar setting, or answer why not. Refusals in order:
      * node_not_configured, then the setting's own rule. pull_enabled takes
      * a JSON boolean; the four numbers take a JSON integer or a string of

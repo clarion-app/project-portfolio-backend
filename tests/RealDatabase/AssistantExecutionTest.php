@@ -697,6 +697,9 @@ class AssistantExecutionTest extends RealDatabaseTestCase
         if (str_contains($row[2], '{setting}')) {
             $parameters['path'] = ['setting' => PortfolioOperations::SAMPLE_SETTING];
         }
+        if (str_contains($row[2], '{key}')) {
+            $parameters['path'] = ['key' => PortfolioOperations::SAMPLE_KEY];
+        }
         if ($body !== []) {
             $parameters['body'] = $body;
         }
