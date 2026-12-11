@@ -239,6 +239,118 @@ class AssistantExecutionTest extends RealDatabaseTestCase
         $this->assertPortfolioFailureBodiesAreSafe();
     }
 
+    /**
+     * Over node settings the owner saved on the screen, each of the six node
+     * settings operations named through execute_operation is rejected by
+     * llm-client before anything is sent; reached by path with the token
+     * llm-client really minted (replayed to every route, and carried there
+     * by an offered operation's id with dot segments where the method
+     * allows), each is refused 403 by the route. The node's settings row is
+     * byte-identical before and after.
+     */
+    #[Test]
+    public function naming_a_node_settings_operation_changes_nothing(): void
+    {
+        $conversation = $this->buildWorld();
+        $base = '/api/clarion-app/project-portfolio';
+        $added = $this->newDirectory('allowed-here');
+        $this->screenCall($this->owner, 'PUT', $base.'/settings/node/scan_interval_minutes', ['value' => 45])->assertStatus(200);
+        $this->screenCall($this->owner, 'POST', $base.'/settings/node/allowed-locations', ['path' => $added])->assertStatus(200);
+
+        $settingsBefore = $this->nodeSettingsBytes();
+        $this->assertCount(1, $settingsBefore, 'premise: this node has one settings row');
+        $saved = DB::table('project_portfolio_node_settings')->first();
+        $this->assertSame([$this->fixtures->root(), $added], json_decode((string) $saved->allowed_locations, true), 'premise: the configured and the added location are saved');
+        $this->assertSame(45, (int) $saved->scan_interval_minutes, 'premise: the scan interval is saved');
+        $before = $this->snapshot();
+
+        $rows = array_values(array_filter(
+            PortfolioOperations::notOfferedRows(),
+            static fn (array $row): bool => str_starts_with($row[0], 'projectPortfolio.nodeSettings.')
+        ));
+        $this->assertCount(6, $rows, 'premise: six node settings operations');
+
+        // (1) named through execute_operation: rejected before any request
+        foreach ($rows as $row) {
+            [$id, , $template] = $row;
+            $sentBefore = count($this->forwarded);
+            $result = $this->execute($conversation, $id, $this->parametersFor($row));
+
+            $this->assertSame(
+                ['error' => 'Path is denylisted: '.$template],
+                json_decode($result, true),
+                $id.': llm-client\'s validator rejects it: '.$result
+            );
+            $this->assertSame([], array_slice($this->forwarded, $sentBefore), $id.': nothing is sent');
+            $this->assertSame($settingsBefore, $this->nodeSettingsBytes(), $id.' named: the node\'s settings row is unchanged');
+        }
+        $this->assertSame([], $this->forwarded, 'premise: no request was sent for the named calls');
+
+        // (2) carried by an offered operation's id with dot segments, each
+        // request with a token llm-client mints for it
+        $key = hash('sha256', $this->fixtures->root());
+        $carried = [
+            'show with id ../settings/node?' => [
+                'projectPortfolio.projects.show', ['path' => ['id' => '../settings/node?']],
+                'GET', $base.'/settings/node',
+            ],
+            'show with id ../settings/node/allowed-locations/<key>/removal?' => [
+                'projectPortfolio.projects.show', ['path' => ['id' => '../settings/node/allowed-locations/'.$key.'/removal?']],
+                'GET', $base.'/settings/node/allowed-locations/'.$key.'/removal',
+            ],
+            'scan now with id ../settings/node/allowed-locations?' => [
+                'projectPortfolio.projects.check', [
+                    'path' => ['id' => '../settings/node/allowed-locations?'],
+                    'body' => ['path' => $this->newDirectory('added-by-the-assistant'), 'confirm_whole_disk' => true],
+                ],
+                'POST', $base.'/settings/node/allowed-locations?/check',
+            ],
+        ];
+        foreach ($carried as $label => [$offeredId, $parameters, $method, $target]) {
+            $result = $this->execute($conversation, $offeredId, $parameters);
+            $sent = $this->lastForwarded();
+            $this->assertSame($method, $sent['method'], $label.': the method sent');
+            $this->assertSame($target, $sent['target'], $label.': the dot segments are removed before sending');
+            $this->assertRefusedResult($label, $result, $sent);
+            $this->assertSame($settingsBefore, $this->nodeSettingsBytes(), $label.': the node\'s settings row is unchanged');
+        }
+        $this->assertCount(3, $this->forwarded, 'three requests were sent');
+        $this->assertForwardedAsTheOwner($this->owner);
+
+        // (3) every one of the six sent by its own method and path with a
+        // token llm-client really minted (the one it sent the show above with)
+        $minted = $this->forwarded[0];
+        $this->assertSame(PortfolioOperations::TOKEN_NAME, $minted['stored_name'], 'premise: the replayed token is the McpToolCall token llm-client minted');
+        foreach ($rows as $row) {
+            $url = PortfolioOperations::pathFor($row, null, $key);
+            $body = PortfolioOperations::bodyFor($row, match ($row[0]) {
+                'projectPortfolio.nodeSettings.addLocation' => ['path' => $this->newDirectory('replayed-add')],
+                'projectPortfolio.nodeSettings.update'      => ['value' => 30],
+                default                                     => [],
+            });
+
+            $this->app['auth']->forgetGuards();
+            $response = $this->call($row[1], $url, [], [], [], [
+                'HTTP_AUTHORIZATION' => $minted['authorization'],
+                'HTTP_ACCEPT'        => 'application/json',
+                'CONTENT_TYPE'       => 'application/json',
+            ], $body === [] ? null : json_encode($body));
+            $resolved = $this->app['auth']->guard('api')->user();
+            $this->app['auth']->forgetGuards();
+
+            $what = "{$row[0]} ({$row[1]} {$url}) with the minted token";
+            $this->assertSame(403, $response->getStatusCode(), $what.' is refused by the route: '.$response->getContent());
+            $this->assertSame(PortfolioOperations::REFUSAL, json_decode((string) $response->getContent(), true), $what.': the refusal body');
+            $this->assertSame((string) $this->owner->id, $resolved === null ? null : (string) $resolved->id, $what.': the application resolved the owner from the token');
+            $this->assertSame($minted['token_id'], $resolved?->token()?->oauth_access_token_id, $what.': the application resolved the minted token');
+            $this->assertSame($settingsBefore, $this->nodeSettingsBytes(), $what.': the node\'s settings row is unchanged');
+        }
+
+        $this->assertSame($settingsBefore, $this->nodeSettingsBytes(), 'the node\'s settings row is byte-identical');
+        $this->assertSame($before, $this->snapshot(), 'nothing in the portfolio changes');
+        $this->assertPortfolioFailureBodiesAreSafe();
+    }
+
     // --- (b) an offered operation whose id reaches another route ---
 
     #[Test]
@@ -571,6 +683,7 @@ class AssistantExecutionTest extends RealDatabaseTestCase
                 'scheme_host'       => $uri->getScheme().'://'.$uri->getAuthority(),
                 'method'            => $request->method(),
                 'target'            => $target,
+                'authorization'     => $authorization,
                 'token_id'          => $tokenId,
                 'stored_name'       => $stored?->name,
                 'stored_user_id'    => $stored === null ? null : (string) $stored->user_id,
@@ -806,6 +919,23 @@ class AssistantExecutionTest extends RealDatabaseTestCase
         }
 
         return $snapshot;
+    }
+
+    /**
+     * This node settings table as stored, every column read as hex on the
+     * server, so a change of any byte shows.
+     *
+     * @return list<array<string, ?string>>
+     */
+    private function nodeSettingsBytes(): array
+    {
+        $columns = ['node_id', 'allowed_locations', 'pull_enabled', 'pull_interval_minutes', 'scan_interval_minutes', 'requests_per_run', 'requests_per_day', 'changed_at', 'created_at', 'updated_at'];
+        $select = implode(', ', array_map(static fn (string $c): string => "HEX(`$c`) AS `$c`", $columns));
+
+        return array_map(
+            static fn ($row): array => (array) $row,
+            DB::select("SELECT $select FROM project_portfolio_node_settings ORDER BY node_id")
+        );
     }
 
     /** @return array<string, list<string>> */

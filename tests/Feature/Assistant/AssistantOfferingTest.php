@@ -17,7 +17,7 @@ use Tests\TestCase;
  * orders.
  *
  * Exactly four operations are offered (list, show, change notes, scan now),
- * each with its fixed summary. The other seventeen stay documented for people,
+ * each with its fixed summary. The other nineteen stay documented for people,
  * without a summary, with a description that opens with a plain sentence and
  * closes with "Not offered to the assistant.". A route added later under the
  * package prefix is hidden until it is deliberately offered.
@@ -126,7 +126,7 @@ class AssistantOfferingTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // the seventeen not offered: no summary, a plain first sentence, the closing mark
+    // the nineteen not offered: no summary, a plain first sentence, the closing mark
     // ---------------------------------------------------------------
 
     #[DataProvider('bootOrders')]

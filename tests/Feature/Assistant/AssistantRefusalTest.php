@@ -222,7 +222,7 @@ class AssistantRefusalTest extends TestCase
         ];
     }
 
-    // --- the assistant on the seventeen not offered ---
+    // --- the assistant on the nineteen not offered ---
 
     #[Test]
     #[DataProvider('notOffered')]
@@ -252,6 +252,89 @@ class AssistantRefusalTest extends TestCase
 
         $this->assertRefused($response, $operationId.' with a body its rules refuse');
         $this->assertSame($before, $this->snapshot(), $operationId.': nothing changes');
+    }
+
+    // --- the assistant on the six node settings operations ---
+
+    /** @return array<string, array{0: string, 1: string}> each node settings operation, with a valid and with an empty body */
+    public static function nodeSettingsCalls(): array
+    {
+        $cases = [];
+        foreach (PortfolioOperations::notOfferedRows() as $row) {
+            if (str_starts_with($row[0], 'projectPortfolio.nodeSettings.')) {
+                foreach (['a valid body', 'an empty body'] as $body) {
+                    $cases[$row[0].', '.$body] = [$row[0], $body];
+                }
+            }
+        }
+
+        return $cases;
+    }
+
+    /**
+     * Over settings the owner saved on the screen (an interval and a second
+     * allowed location, so the node's row holds values a call would change),
+     * the assistant's call of each node settings operation, with the body a
+     * screen sends or with no body at all, is refused before any rule or
+     * writer runs, and the node's settings row stays exactly as it was.
+     */
+    #[Test]
+    #[DataProvider('nodeSettingsCalls')]
+    public function the_assistant_is_refused_each_node_settings_operation_and_the_saved_settings_stay(string $operationId, string $body): void
+    {
+        $this->assertCount(12, self::nodeSettingsCalls(), 'premise: six node settings operations, two bodies each');
+        $this->buildWorld();
+        $this->saveNodeSettingsOnTheScreen();
+        $row = PortfolioOperations::row($operationId);
+        $before = $this->snapshot();
+        $settingsBefore = $this->nodeSettingsRows();
+
+        $response = $this->callAs('assistant', $row, $body === 'an empty body' ? [] : $this->validBody($row));
+
+        $this->assertRefused($response, $operationId.' with '.$body);
+        $this->assertSame($settingsBefore, $this->nodeSettingsRows(), $operationId.' with '.$body.': the node\'s settings row is unchanged');
+        $this->assertSame($before, $this->snapshot(), $operationId.' with '.$body.': nothing changes');
+        $this->assertOnePrimaryKeyRead($operationId);
+
+        // The same call from a screen is answered (so the refusal above is
+        // the assistant's, not the request's).
+        $screen = $this->callAs('a token with a random name', $row, $body === 'an empty body' ? [] : $this->validBody($row));
+        $this->assertNotSame(403, $screen->status(), $operationId.' with '.$body.' from a screen: '.$screen->getContent());
+    }
+
+    #[Test]
+    public function show_reaching_the_node_settings_through_dot_segments_is_refused(): void
+    {
+        $this->buildWorld();
+        $this->saveNodeSettingsOnTheScreen();
+
+        // show with id = "../settings/node?"
+        $response = $this->sendAs('assistant', 'GET', $this->api('/settings/node'), []);
+
+        $this->assertRefused($response, 'show with id ../settings/node?');
+        foreach ([$this->repos->root(), 'saved-here', '"value":45'] as $shown) {
+            $this->assertStringNotContainsString($shown, (string) $response->getContent(), 'no part of the node settings is returned');
+        }
+    }
+
+    #[Test]
+    public function scan_now_reaching_the_allowed_location_add_through_dot_segments_is_refused(): void
+    {
+        $this->buildWorld();
+        $this->saveNodeSettingsOnTheScreen();
+        $before = $this->snapshot();
+        $settingsBefore = $this->nodeSettingsRows();
+
+        // scan now with id = "../settings/node/allowed-locations?", carrying
+        // a body the add accepts (the model may pass any body)
+        $response = $this->sendAs('assistant', 'POST', $this->api('/settings/node/allowed-locations'), [
+            'path'               => $this->newDirectory('added-by-the-assistant'),
+            'confirm_whole_disk' => true,
+        ]);
+
+        $this->assertRefused($response, 'scan now with id ../settings/node/allowed-locations?');
+        $this->assertSame($settingsBefore, $this->nodeSettingsRows(), 'the allowed locations are unchanged');
+        $this->assertSame($before, $this->snapshot(), 'nothing changes');
     }
 
     // --- the assistant on the four offered ---
@@ -686,6 +769,34 @@ class AssistantRefusalTest extends TestCase
             $this->tokenReads[0],
             $operationId.': the one read is by primary key'
         );
+    }
+
+    /**
+     * As the owner on the screen: save the scan interval and add a second
+     * allowed location, so this node's settings row holds saved values.
+     */
+    private function saveNodeSettingsOnTheScreen(): void
+    {
+        $this->sendAs('a token with a random name', 'PUT', $this->api('/settings/node/scan_interval_minutes'), ['value' => 45])
+            ->assertStatus(200);
+        $this->sendAs('a token with a random name', 'POST', $this->api('/settings/node/allowed-locations'), ['path' => $this->newDirectory('saved-here')])
+            ->assertStatus(200);
+
+        $rows = $this->nodeSettingsRows();
+        $this->assertCount(1, $rows, 'premise: this node has one settings row');
+        $this->assertSame(45, (int) $rows[0]['scan_interval_minutes'], 'premise: the scan interval is saved');
+        $this->assertSame(
+            [$this->repos->root(), $this->repos->root().'/saved-here'],
+            json_decode((string) $rows[0]['allowed_locations'], true),
+            'premise: the configured location and the added one are saved'
+        );
+        $this->assertSame(0, DB::table('jobs')->count(), 'premise: saving settings queues nothing');
+    }
+
+    /** @return list<array<string, mixed>> this node settings table's rows, every column as stored */
+    private function nodeSettingsRows(): array
+    {
+        return DB::table('project_portfolio_node_settings')->orderBy('node_id')->get()->map(fn ($row) => (array) $row)->all();
     }
 
     /** @return array<string, list<array<string, mixed>>> every row of every table a portfolio operation writes */
