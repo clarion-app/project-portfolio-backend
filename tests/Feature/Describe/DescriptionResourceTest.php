@@ -77,7 +77,7 @@ class DescriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function only_once_a_day_carries_eligible_at(): void
+    public function only_once_an_hour_carries_eligible_at(): void
     {
         $dir = $this->readmeProject('finch');
         $id = $this->addAndCheck($dir);
@@ -86,14 +86,14 @@ class DescriptionResourceTest extends TestCase
         Carbon::setTestNow($at);
         $this->assertSame('queued', $this->describeAndWork());
         file_put_contents($dir.'/README.md', "The finch tool, changed.\n");
-        $this->scanAt($at->copy()->addHour(), $id);
+        $this->scanAt($at->copy()->addMinutes(20), $id);
         $this->settleNoteStartingPoints();
 
         $reason = $this->shownProject($id)['summary_pending_reason'];
 
         $this->assertSame(['code', 'message', 'eligible_at'], array_keys($reason ?? []));
-        $this->assertSame('once_a_day', $reason['code']);
-        $this->assertTrue($at->copy()->addDay()->equalTo(Carbon::parse($reason['eligible_at'])));
+        $this->assertSame('once_an_hour', $reason['code']);
+        $this->assertTrue($at->copy()->addHour()->equalTo(Carbon::parse($reason['eligible_at'])));
     }
 
     #[Test]

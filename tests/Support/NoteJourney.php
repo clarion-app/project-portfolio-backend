@@ -160,8 +160,8 @@ trait NoteJourney
     /**
      * Describe $projectId first (a minute on, one describe sweep and the
      * queue), so the change-note journeys that follow meet a project whose
-     * description is current: the description waits a day, and every
-     * later request is a note request.
+     * description is current: while the description's material (its README
+     * and manifest) stays as it is, every later request is a note request.
      */
     protected function describedFirst(string $projectId, ModelStandIn $standIn): void
     {

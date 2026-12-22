@@ -184,23 +184,23 @@ class ProjectStatesTest extends TestCase
         [$id] = $this->describedProject('finch');
         $sb = $this->chosenOnB(['Described on B.']);
 
-        // Moved 3 hours after its description: B waits for the day, read from the shared time.
+        // Moved 20 minutes after its description: B waits for the hour, read from the shared time.
         $dirB = $this->projectDir('finch-on-b', "The finch tool, as it lives on B.\n");
-        Carbon::setTestNow($this->t0->copy()->addHours(3));
+        Carbon::setTestNow($this->t0->copy()->addMinutes(20));
         $this->moveTo(self::NODE_B, $id, $dirB);
 
         $this->asNode(self::NODE_B);
         $shown = $this->shownProject($id);
         $this->assertTrue($shown['summary_pending'], 'pending on B');
-        $this->assertSame('once_a_day', $shown['summary_pending_reason']['code']);
+        $this->assertSame('once_an_hour', $shown['summary_pending_reason']['code']);
         $this->assertTrue(
-            $this->t0->copy()->addDay()->equalTo(Carbon::parse($shown['summary_pending_reason']['eligible_at'])),
-            'eligible a day after the description written on A'
+            $this->t0->copy()->addHour()->equalTo(Carbon::parse($shown['summary_pending_reason']['eligible_at'])),
+            'eligible an hour after the description written on A'
         );
         $this->assertSame('nothing', $this->describeAndWork());
         $this->assertCount(0, $sb->requests());
 
-        $this->scanOnB($this->t0->copy()->addHours(25), $id);
+        $this->scanOnB($this->t0->copy()->addMinutes(61), $id);
         $this->assertSame('queued', $this->describeAndWork());
         $requests = $sb->requests();
         $this->assertCount(1, $requests, 'B asks once');

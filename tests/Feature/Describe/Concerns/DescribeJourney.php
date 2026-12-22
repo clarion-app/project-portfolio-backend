@@ -36,7 +36,7 @@ trait DescribeJourney
             'limits_zero'           => 'Descriptions are turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.',
             'in_progress'           => 'A description is being written now.',
             'server_backoff'        => 'The chosen model server failed recently. Descriptions resume after a short pause.',
-            'once_a_day'            => 'A project gets at most one new description a day.',
+            'once_an_hour'            => 'A project gets at most one new description an hour.',
             'daily_limit'           => 'This node has made its daily number of model requests. Descriptions continue as the count drops.',
             'waiting'               => 'Waiting for its turn. Model requests are made one at a time, a limited number each minute.',
         ];

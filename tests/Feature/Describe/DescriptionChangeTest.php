@@ -14,10 +14,10 @@ use Tests\Support\QuietNotes;
 
 /**
  * What causes a new description: only a change of the README or a
- * manifest, and at most once a day. Commits, branch switches, uncommitted
+ * manifest, and at most once an hour. Commits, branch switches, uncommitted
  * work and new top-level files cause no request; a README change more than
- * 24 hours after the last description replaces it; one within 24 hours
- * waits, shown as pending "once a day" with the time it becomes eligible;
+ * an hour after the last description replaces it; one within the hour
+ * waits, shown as pending "once an hour" with the time it becomes eligible;
  * choosing another model describes nothing again. Each step runs the real
  * scan, the describe sweep and the queue.
  */
@@ -99,29 +99,29 @@ class DescriptionChangeTest extends TestCase
     }
 
     #[Test]
-    public function a_readme_change_within_24_hours_waits_for_the_day_and_says_when(): void
+    public function a_readme_change_within_the_hour_waits_for_the_hour_and_says_when(): void
     {
         $this->described();
 
         file_put_contents($this->dir.'/README.md', "The finch tool, renamed.\n");
-        $this->scanAt($this->describedAt->copy()->addHours(3), $this->id);
+        $this->scanAt($this->describedAt->copy()->addMinutes(20), $this->id);
         $this->settleNoteStartingPoints();
 
         $this->assertSame('nothing', $this->describeAndWork(), 'not eligible yet');
-        $this->assertCount(1, $this->s->requests(), 'no request within 24 hours');
+        $this->assertCount(1, $this->s->requests(), 'no request within the hour');
 
         $shown = $this->shownProject($this->id);
         $this->assertSame('First description.', $shown['description']['text']);
         $this->assertTrue($shown['summary_pending']);
         $reason = $shown['summary_pending_reason'];
         $this->assertSame(['code', 'message', 'eligible_at'], array_keys($reason));
-        $this->assertSame('once_a_day', $reason['code']);
-        $this->assertSame(self::reasonSentences()['once_a_day'], $reason['message']);
-        $this->assertTrue($this->describedAt->copy()->addDay()->equalTo(Carbon::parse($reason['eligible_at'])), 'eligible 24 hours after the last description');
+        $this->assertSame('once_an_hour', $reason['code']);
+        $this->assertSame(self::reasonSentences()['once_an_hour'], $reason['message']);
+        $this->assertTrue($this->describedAt->copy()->addHour()->equalTo(Carbon::parse($reason['eligible_at'])), 'eligible an hour after the last description');
 
-        $this->scanAt($this->describedAt->copy()->addDay(), $this->id);
+        $this->scanAt($this->describedAt->copy()->addHour(), $this->id);
         $this->assertSame('queued', $this->describeAndWork());
-        $this->assertCount(2, $this->s->requests(), 'one request once the day has passed');
+        $this->assertCount(2, $this->s->requests(), 'one request once the hour has passed');
         $this->assertSame('Second description.', $this->shownProject($this->id)['description']['text']);
     }
 

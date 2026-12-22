@@ -464,9 +464,12 @@ class ChangeRuleTest extends TestCase
     public function what_is_not_a_change_makes_no_request(): void
     {
         [$s] = $this->chosenStandIn();
+        // The uncommitted file is not the README: a README edit is new material
+        // for the description, which is asked for again after its hour.
         $dir = $this->builder->repo('not-changes', 'README.md', "hello\n");
+        $this->builder->commit($dir, 'Work', ['work.txt' => "hello\n"]);
         $base = $this->builder->head($dir);
-        file_put_contents($dir.'/README.md', "hello, edited\n");
+        file_put_contents($dir.'/work.txt', "hello, edited\n");
         mkdir($dir.'/notes');
         file_put_contents($dir.'/notes/a.txt', "a\n");
         $id = $this->addRepo($this->builder, $dir);
@@ -474,7 +477,7 @@ class ChangeRuleTest extends TestCase
 
         $steps = [
             'a further edit to an already uncommitted file' => function () use ($dir): void {
-                file_put_contents($dir.'/README.md', "hello, edited again and at greater length\n");
+                file_put_contents($dir.'/work.txt', "hello, edited again and at greater length\n");
             },
             'a .env becoming uncommitted on its own' => function () use ($dir): void {
                 file_put_contents($dir.'/.env', "APP_KEY=x\n");
@@ -491,7 +494,7 @@ class ChangeRuleTest extends TestCase
                 $this->scanAt(null, $id);
                 $this->builder->resetHard($dir, $base);
                 // The commit added every file and the reset removed them: put the uncommitted set back as it was.
-                file_put_contents($dir.'/README.md', "hello, edited again and at greater length\n");
+                file_put_contents($dir.'/work.txt', "hello, edited again and at greater length\n");
                 file_put_contents($dir.'/.env', "APP_KEY=x\n");
                 @mkdir($dir.'/vendor/acme', 0700, true);
                 file_put_contents($dir.'/vendor/acme/lib.php', "<?php\n");

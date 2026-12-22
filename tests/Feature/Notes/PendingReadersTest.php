@@ -170,7 +170,7 @@ class PendingReadersTest extends TestCase
             'FAILB'   => [true, true, 'last_failed', false],
             'PAUSED'  => [true, false, null, false],
             'MISSING' => [true, false, null, false],
-            'BOTH'    => [true, true, 'once_a_day', true],
+            'BOTH'    => [true, true, 'once_an_hour', true],
             'QUIET'   => [true, false, null, false],
             'NEVER'   => [true, false, null, false],
             'NHN'     => [false, false, null, false],
@@ -188,7 +188,7 @@ class PendingReadersTest extends TestCase
         $this->assertSame(['code' => 'waiting', 'message' => self::NOTE['waiting']], $listed[$ids['OPEN']]['summary_pending_reason']);
         $this->assertSame(['code' => 'last_failed', 'message' => self::UNUSABLE], $listed[$ids['FAILA']]['summary_pending_reason']);
         $this->assertSame(['code' => 'last_failed', 'message' => self::UNUSABLE], $listed[$ids['FAILB']]['summary_pending_reason']);
-        $this->assertSame(self::reasonSentences()['once_a_day'], $listed[$ids['BOTH']]['summary_pending_reason']['message']);
+        $this->assertSame(self::reasonSentences()['once_an_hour'], $listed[$ids['BOTH']]['summary_pending_reason']['message']);
         $this->assertNotNull($listed[$ids['NHN']]['latest_change_note'], 'premise: NHN has a note written on B');
 
         // The run asks for exactly the notes shown pending and eligible, and for no description.
@@ -205,7 +205,7 @@ class PendingReadersTest extends TestCase
         foreach (['OPEN', 'FAILA'] as $name) {
             $this->assertFalse($after[$ids[$name]]['summary_pending'], "{$name} is no longer pending");
         }
-        $this->assertSame('once_a_day', $after[$ids['BOTH']]['summary_pending_reason']['code'] ?? null, 'BOTH still waits for its description');
+        $this->assertSame('once_an_hour', $after[$ids['BOTH']]['summary_pending_reason']['code'] ?? null, 'BOTH still waits for its description');
         $this->assertSame('last_failed', $after[$ids['FAILB']]['summary_pending_reason']['code'] ?? null);
         $this->assertSame('nothing', $this->describeAndWork(), 'nothing else is eligible');
 

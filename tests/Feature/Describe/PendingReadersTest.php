@@ -68,7 +68,7 @@ class PendingReadersTest extends TestCase
         $serverA = $sa->register('SA', ['model-one']);
         $sa->script(
             ModelStandIn::ok(), ModelStandIn::ok(),   // O and E at t0
-            ModelStandIn::ok(),                       // R at t0 + 23 h
+            ModelStandIn::ok(),                       // R at t0 + 24 h 30 min
             ModelStandIn::empty(),                    // F2 fails
             ModelStandIn::empty(),                    // F1 fails
             ModelStandIn::ok('Described at last.'),   // the run under test
@@ -96,14 +96,14 @@ class PendingReadersTest extends TestCase
         $this->assertCount(1, $sb->requests(), 'premise: HBd described on B');
         $this->asNode(self::NODE_A);
 
-        // t0 + 23 h: R described.
-        Carbon::setTestNow($t0->copy()->addHours(23));
+        // t0 + 24 h 30 min: R described.
+        Carbon::setTestNow($t0->copy()->addHours(24)->addMinutes(30));
         $ids['R'] = $this->project('R');
         $this->assertSame('queued', $this->describeAndWork());
         $this->assertCount(3, $sa->requests(), 'premise: R described');
 
-        // t0 + 24 h 1 min: F2's answer is unusable.
-        Carbon::setTestNow($t0->copy()->addHours(24)->addMinute());
+        // t0 + 24 h 31 min: F2's answer is unusable.
+        Carbon::setTestNow($t0->copy()->addHours(24)->addMinutes(31));
         $ids['F2'] = $this->project('F2');
         $this->assertSame('queued', $this->describeAndWork());
         $this->assertCount(4, $sa->requests(), 'premise: F2 asked');
@@ -173,7 +173,7 @@ class PendingReadersTest extends TestCase
             'O'   => [true, true, 'waiting', true],
             'F2'  => [true, true, 'last_failed', true],
             'F1'  => [true, true, 'last_failed', false],
-            'R'   => [true, true, 'once_a_day', false],
+            'R'   => [true, true, 'once_an_hour', false],
             'E'   => [true, false, null, false],
             'P'   => [true, false, null, false],
             'M'   => [true, false, null, false],
@@ -207,8 +207,8 @@ class PendingReadersTest extends TestCase
         $this->assertSame(['code' => 'last_failed', 'message' => self::UNUSABLE], $listed[$ids['F1']]['summary_pending_reason']);
         $this->assertSame(['code' => 'last_failed', 'message' => self::UNUSABLE], $listed[$ids['F2']]['summary_pending_reason']);
         $once = $listed[$ids['R']]['summary_pending_reason'];
-        $this->assertSame($reasons['once_a_day'], $once['message']);
-        $this->assertTrue($t0->copy()->addHours(47)->equalTo(Carbon::parse($once['eligible_at'])), 'R is eligible a day after its description');
+        $this->assertSame($reasons['once_an_hour'], $once['message']);
+        $this->assertTrue($t0->copy()->addHours(25)->addMinutes(30)->equalTo(Carbon::parse($once['eligible_at'])), 'R is eligible an hour after its description');
 
         // The run asks about exactly the projects shown pending and eligible.
         $this->assertSame('queued', $this->describeAndWork());
@@ -223,7 +223,7 @@ class PendingReadersTest extends TestCase
         foreach (['N', 'O', 'F2'] as $name) {
             $this->assertFalse($after[$ids[$name]]['summary_pending'], "{$name} is no longer pending");
         }
-        $this->assertSame('once_a_day', $after[$ids['R']]['summary_pending_reason']['code']);
+        $this->assertSame('once_an_hour', $after[$ids['R']]['summary_pending_reason']['code']);
         $this->assertSame('last_failed', $after[$ids['F1']]['summary_pending_reason']['code']);
         $this->assertSame('nothing', $this->describeAndWork(), 'nothing else is eligible');
     }
@@ -295,12 +295,12 @@ class PendingReadersTest extends TestCase
         $this->assertCount(3, $s->requests());
 
         // Past the back-off with the daily count reached: N3 waits for the count;
-        // N1, changed within a day of its description, waits for the day first.
+        // N1, changed within an hour of its description, waits for the hour first.
         file_put_contents($this->dirs['N1'].'/README.md', "Marker-N1. Rewritten.\n");
         $this->scanAt(Carbon::now('UTC')->addMinutes(16), $ids['N1'], $ids['F'], $ids['N2']);
         $this->settleNoteStartingPoints();
         config(['project-portfolio.describe_daily_limit' => 3]);
-        $this->assertReasons($ids, ['F' => 'last_failed', 'N1' => 'once_a_day', 'N2' => 'last_failed', 'N3' => 'daily_limit']);
+        $this->assertReasons($ids, ['F' => 'last_failed', 'N1' => 'once_an_hour', 'N2' => 'last_failed', 'N3' => 'daily_limit']);
         $this->assertSame('daily_limit', $this->describeAndWork());
         $this->assertCount(3, $s->requests());
 

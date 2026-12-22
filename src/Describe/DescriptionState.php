@@ -17,7 +17,7 @@ use ClarionApp\ProjectPortfolio\Models\ProjectLocation;
  * checked, with nothing to describe, or described from the current
  * material. Otherwise pending, with the first reason that applies:
  * assistant unavailable, no model, server gone, limits zero, in progress,
- * last failed (its stored sentence), server back-off, once a day (with
+ * last failed (its stored sentence), server back-off, once an hour (with
  * `eligible_at`), daily limit, waiting.
  */
 final class DescriptionState
@@ -29,7 +29,7 @@ final class DescriptionState
         'limits_zero'           => 'Descriptions are turned off on this node because a model request limit is 0. The limits are on the Portfolio settings screen.',
         'in_progress'           => 'A description is being written now.',
         'server_backoff'        => 'The chosen model server failed recently. Descriptions resume after a short pause.',
-        'once_a_day'            => 'A project gets at most one new description a day.',
+        'once_an_hour'            => 'A project gets at most one new description an hour.',
         'daily_limit'           => 'This node has made its daily number of model requests. Descriptions continue as the count drops.',
         'waiting'               => 'Waiting for its turn. Model requests are made one at a time, a limited number each minute.',
     ];
@@ -90,7 +90,7 @@ final class DescriptionState
         if ($project->description_at !== null) {
             $eligibleAt = DescriptionNeed::eligibleAt($project->description_at);
             if ($eligibleAt->greaterThan($now)) {
-                return self::sentence('once_a_day') + ['eligible_at' => $eligibleAt->toIso8601String()];
+                return self::sentence('once_an_hour') + ['eligible_at' => $eligibleAt->toIso8601String()];
             }
         }
 

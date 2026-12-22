@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  * written from other material. The analysis model is not part of it.
  *
  * Eligible now: needs one, and
- * - at most one new description a day, by the shared `description_at`;
+ * - at most one new description an hour, by the shared `description_at`;
  * - a failed attempt is retried only after the project's next check;
  * - no attempt of it is live.
  *
@@ -34,7 +34,7 @@ final class DescriptionNeed
     /** Rows read per page of candidates. */
     public const PAGE = 20;
 
-    private const DAY_SECONDS = 86400;
+    private const HOUR_SECONDS = 3600;
 
     public static function needs(Project $project, ?ProjectLocation $row, string $nodeId): bool
     {
@@ -60,7 +60,7 @@ final class DescriptionNeed
             return false;
         }
 
-        if ($project->description_at !== null && $project->description_at->greaterThan(self::dayBefore($now))) {
+        if ($project->description_at !== null && $project->description_at->greaterThan(self::hourBefore($now))) {
             return false;
         }
 
@@ -83,7 +83,7 @@ final class DescriptionNeed
     /** When a project described at $describedAt may be described again. */
     public static function eligibleAt(CarbonInterface $describedAt): CarbonInterface
     {
-        return $describedAt->copy()->addSeconds(self::DAY_SECONDS);
+        return $describedAt->copy()->addSeconds(self::HOUR_SECONDS);
     }
 
     /**
@@ -114,7 +114,7 @@ final class DescriptionNeed
                     ->orWhereColumn('p.description_fingerprint', '<>', 'l.material_fingerprint');
             })
             ->where(static function ($q) use ($now): void {
-                $q->whereNull('p.description_at')->orWhere('p.description_at', '<=', self::dayBefore($now));
+                $q->whereNull('p.description_at')->orWhere('p.description_at', '<=', self::hourBefore($now));
             })
             ->where(static function ($q): void {
                 $q->whereNull('l.describe_failed_at')->orWhereColumn('l.last_checked_at', '>', 'l.describe_failed_at');
@@ -147,9 +147,9 @@ final class DescriptionNeed
             ->all();
     }
 
-    private static function dayBefore(CarbonInterface $now): CarbonInterface
+    private static function hourBefore(CarbonInterface $now): CarbonInterface
     {
-        return $now->copy()->subSeconds(self::DAY_SECONDS);
+        return $now->copy()->subSeconds(self::HOUR_SECONDS);
     }
 
     private static function leaseStart(CarbonInterface $now): CarbonInterface

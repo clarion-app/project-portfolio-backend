@@ -14,7 +14,7 @@ use ClarionApp\ProjectPortfolio\Notes\NoteState;
  *
  * The reason is whichever pending reason comes first in this order, the
  * description's on a tie: assistant unavailable, no model, server gone,
- * limits zero, in progress, last failed, server back-off, once a day,
+ * limits zero, in progress, last failed, server back-off, once an hour,
  * daily limit, waiting. Not held here: the description's rule alone.
  */
 final class SummaryState
@@ -27,7 +27,7 @@ final class SummaryState
         'in_progress',
         'last_failed',
         'server_backoff',
-        'once_a_day',
+        'once_an_hour',
         'daily_limit',
         'waiting',
     ];

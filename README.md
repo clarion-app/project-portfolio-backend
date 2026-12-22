@@ -168,7 +168,7 @@ A project held by this node is described when:
 
 - it has been checked successfully at least once, is not paused and is not missing;
 - its README or manifests differ from the ones its current description was written from (or it has no description yet);
-- its last description is at least 24 hours old (a project gets at most one new description a day);
+- its last description is at least an hour old (a project gets at most one new description an hour);
 - its last attempt did not fail since its last successful check (a failed project is tried again after its next check).
 
 Projects without a description come first, then those not tried for the longest time.
@@ -221,7 +221,7 @@ A project shows **Summary pending** while it needs a description. On the node th
 | `in_progress` | A description is being written now. |
 | `last_failed` | The sentence of the last failure. |
 | `server_backoff` | The chosen model server failed recently. Descriptions resume after a short pause. |
-| `once_a_day` | A project gets at most one new description a day. (With `eligible_at`.) |
+| `once_an_hour` | A project gets at most one new description an hour. (With `eligible_at`.) |
 | `daily_limit` | This node has made its daily number of model requests. Descriptions continue as the count drops. |
 | `waiting` | Waiting for its turn. Model requests are made one at a time, a limited number each minute. |
 
@@ -462,7 +462,7 @@ All routes are under `/api/clarion-app/project-portfolio`, behind `auth:api`, an
 | `GET` | `settings/node/allowed-locations/{key}/removal` | Counts this node's projects that only that location allows (`affected_projects`). |
 | `DELETE` | `settings/node/allowed-locations/{key}` | Removes an allowed location. |
 
-Each project carries `description` (`text`, `produced_at`, `model`, or `null`), `summary_pending` and `summary_pending_reason` (`code`, `message`, and `eligible_at` for `once_a_day`, or `null`). The list's `meta.analysis_model` is `set`, `unset`, `server_gone` or `unavailable`.
+Each project carries `description` (`text`, `produced_at`, `model`, or `null`), `summary_pending` and `summary_pending_reason` (`code`, `message`, and `eligible_at` for `once_an_hour`, or `null`). The list's `meta.analysis_model` is `set`, `unset`, `server_gone` or `unavailable`.
 
 Each project also carries `latest_change_note`: its newest note (`id`, `text`, `written_at`, `period_start`, `period_end`, `model`, `change_kind`), or `null`. The list reads the latest notes of all its projects in one query.
 
