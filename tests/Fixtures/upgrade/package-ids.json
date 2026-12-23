@@ -1,0 +1,37 @@
+{
+    "captured_on": {
+        "laravel": "11.57.2",
+        "php": "8.6.0"
+    },
+    "location_keys": [
+        {
+            "key": "01c6c9e6-3123-524d-a698-b48c8bfe5803",
+            "node_id": "11111111-1111-4111-8111-111111111111",
+            "real_path": "/srv/projects/alpha"
+        },
+        {
+            "key": "40be47a5-714b-5458-932c-ba3b0e9d2fb2",
+            "node_id": "22222222-2222-4222-8222-222222222222",
+            "real_path": "/home/ünïcødé/プロジェクト/données-📦"
+        },
+        {
+            "key": "b44995c0-1ade-5aa8-9ee2-b47a3cb03dab",
+            "node_id": "33333333-3333-4333-8333-333333333333",
+            "real_path": "/srv/projects/segment-14/segment-25/segment-36/segment-47/segment-58/segment-69/segment-80/segment-91/segment-102/segment-114/segment-126/segment-138/segment-150/segment-162/segment-174/segment-186/segment-198/segment-210/segment-222/segment-234/segment-246/segment-258/segment-270/segment-282/segment-294/segment-306/segment-318/segment-330/segment-342/segment-354/segment-366/segment-378/segment-390/segment-402/segment-414/segment-426/segment-438/segment-450/segment-462/segment-474/segment-486/segment-498/segment-510/segment-522/segment-534/segment-546/segment-558/segment-570/segment-582/segment-594/segment-606/segment-618/segment-630/segment-642/segment-654/segment-666/segment-678/segment-690/segment-702/segment-714/segment-726/segment-738/segment-750/segment-762/segment-774/segment-786/segment-798/segment-810/segment-822/segment-834/segment-846/segment-858/segment-870/segment-882/segment-894/segment-906/segment-918/segment-930/segment-942/segment-954/segment-966/segment-978/segment-990/segment-1002/segment-1015/segment-1028/segment-1041/segment-1054/segment-1067/segment-1080/segment-1093/segment-1106/segment-1119/segment-1132/segment-1145/segment-1158/segment-1171/segment-1184/segment-1197/segment-1210/segment-1223/segment-1236/segment-1249/segment-1262/segment-1275/segment-1288/segment-1301/segment-1314/segment-1327/segment-1340/segment-1353/segment-1366/segment-1379/segment-1392/segment-1405/segment-1418/segment-1431/segment-1444/segment-1457/segment-1470/segment-1483/segment-1496/segment-1509/segment-1522/segment-1535/segment-1548/segment-1561/segment-1574/segment-1587/segment-1600/segment-1613/segment-1626/segment-1639/segment-1652/segment-1665/segment-1678/segment-1691/segment-1704/segment-1717/segment-1730/segment-1743/segment-1756/segment-1769/segment-1782/segment-1795/segment-1808/segment-1821/segment-1834/segment-1847/segment-1860/segment-1873/segment-1886/segment-1899/segment-1912/segment-1925/segment-1938/segment-1951/segment-1964/segment-1977/segment-1990/segment-2003/segment-2016/segment-2029/segment-2042/segment-2055/segment-2068/segment-2081/segment-2094/segment-2107/segment-2120/segment-2133/segment-2146/segment-2159/segment-2172/segment-2185/segment-2198/segment-2211/segment-2224/segment-2237/segment-2250/segment-2263/segment-2276/segment-2289/segment-2302/segment-2315/segment-2328/segment-2341/segment-2354/segment-2367/segment-2380/segment-2393/segment-2406/segment-2419/segment-2432/segment-2445/segment-2458/segment-2471/segment-2484/segment-2497/segment-2510/segment-2523/segment-2536/segment-2549/segment-2562/segment-2575/segment-2588/segment-2601/segment-2614/segment-2627/segment-2640/segment-2653/segment-2666/segment-2679/segment-2692/segment-2705/segment-2718/segment-2731/segment-2744/segment-2757/segment-2770/segment-2783/segment-2796/segment-2809/segment-2822/segment-2835/segment-2848/segment-2861/segment-2874/segment-2887/segment-2900/segment-2913/segment-2926/segment-2939/segment-2952/segment-2965/segment-2978/segment-2991/segment-3004/segment-3017/segment-3030/segment-3043/segment-3056/segment-3069/segment-3082/segment-3095/segment-3108/segment-3121/segment-3134/segment-3147/segment-3160/segment-3173/segment-3186/segment-3199/segment-3212/segment-3225/segment-3238/segment-3251/segment-3264/segment-3277/segment-3290/segment-3303/segment-3316/segment-3329/segment-3342/segment-3355/segment-3368/segment-3381/segment-3394/segment-3407/segment-3420/segment-3433/segment-3446/segment-3459/segment-3472/segment-3485/segment-3498/segment-3511/segment-3524/segment-3537/segment-3550/segment-3563/segment-3576/segment-3589/segment-3602/segment-3615/segment-3628/segment-3641/segment-3654/segment-3667/segment-3680/segment-3693/segment-3706/segment-3719/segment-3732/segment-3745/segment-3758/segment-3771/segment-3784/segment-3797/segment-3810/segment-3823/segment-3836/segment-3849/segment-3862/segment-3875/segment-3888/segment-3901/segment-3914/segment-3927/segment-3940/segment-3953/segment-3966/segment-3979/segmentx"
+        }
+    ],
+    "note_ids": [
+        {
+            "attempt_id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+            "note_id": "5d4b53c4-bfd5-5641-8bf5-ac17892981ac"
+        },
+        {
+            "attempt_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "note_id": "a2020a3c-c175-5352-86c8-8f2df9309c64"
+        },
+        {
+            "attempt_id": "c56a4180-65aa-42ec-a945-5fd21dec0538",
+            "note_id": "f19d7e65-2d13-5f0d-ac42-2056aca0b0ba"
+        }
+    ]
+}
