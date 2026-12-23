@@ -502,10 +502,22 @@ What to know:
 
 ## Development
 
+The package declares `laravel/framework ^11.50|^13.0`: live hosts still run Laravel 11, and the package must keep loading there. Its own test harness runs Laravel 13 (`orchestra/testbench` ^11.5, PHPUnit 11.5). Use nothing that exists only in Laravel 12 or 13 (for example `HasVersion4Uuids`, `Builder::fillAndInsert()`, `FormRequest::model()`, or `Context::remember`/`increment`/`scope`/`except`). The two models with UUID ids (`DescriptionRequest`, `ModelTest`) use `Models\Concerns\HasOrderedUuids`, which keeps Laravel 11's time-prefixed version-4 ids (`Str::orderedUuid()`) on both lines; a new model with a UUID id uses it too, not `HasUuids`. A host that installs this package through a path repository with a symlink (as the development host does) runs whatever is checked out here, so every state of `src/` must load and work on Laravel 11 as well.
+
 ```sh
-composer install
-composer test                                                # SQLite in memory
-PROJECT_PORTFOLIO_REAL_DB_STRICT=1 composer test:real-db    # throwaway mariadb:11.8 container (Docker)
+composer install --no-interaction --no-progress
+COMPOSER_PROCESS_TIMEOUT=0 composer test                                               # fast suite, SQLite :memory:, about 10 minutes
+PROJECT_PORTFOLIO_REAL_DB_STRICT=1 COMPOSER_PROCESS_TIMEOUT=0 composer test:real-db    # throwaway mariadb:11.8 container (Docker), about 20 minutes
 ```
 
+The fast suite takes longer than Composer's 300 s script timeout (hence `COMPOSER_PROCESS_TIMEOUT=0`), and both take longer than a 10-minute shell call: run each in the background with its output in a log. Never run two of this package's suites (or two test runs) at once: the git tests share the system temporary directory, and one run's temporary files fail the other's no-leftover checks. The root `.specify/memory/checks.md` lists both commands; it is the reference for when each must run.
+
 The real-database harness creates its own container, runs the package's and llm-client's migrations in it (and, for the assistant execution tests, `clarion-app/backend`'s Passport migrations, the schema an installed node has) and destroys it afterwards. Some tests use real git repositories and real filesystem permissions; the mode-000 tests are skipped when the suite runs as root. The pull tests use real git, ssh and http: the fast suite starts `/usr/sbin/sshd` unprivileged on 127.0.0.1 (the ssh tests skip with a message naming it when it is absent), `php -S` stand-in remotes, a local TCP listener and a pseudo-terminal through `script`, and needs git 2.40 or newer, `timeout`, util-linux `setsid` (with `--wait`), `script` and `ssh`. The model tests send real requests through llm-client to stand-in servers started with `php -S` on local ports; no real model is called.
+
+### Temporary http-queue override
+
+The package does not use `clarion-app/http-queue`, but it reaches it through `clarion-app/llm-client` (directly and through `clarion-app/backend`), and http-queue still declares `illuminate/support` and `illuminate/queue` `^11.0|^12.0`, which makes Laravel 13 unresolvable. Until http-queue allows Laravel 13 itself, `composer.json` carries a root-only `package` repository entry that redeclares `clarion-app/http-queue` `dev-main` at commit `5941d07ec5415b5348c7184a2b221dc8e0d9704f`, with the same autoload, service provider and `guzzlehttp/guzzle` constraint as the published package, and only the two illuminate constraints widened to `^11.0|^13.0` (the same entry llm-client and plaid-integration-backend carry). Composer reads `repositories` only from the root package, so hosts, other packages and Packagist never see it and keep resolving the real http-queue. It is removed by the change that widens http-queue's own constraint (task 4 of the Laravel 13 upgrade roadmap), together with the same entry in llm-client and plaid-integration-backend; do not remove it on its own. Until then the harness tests the pinned commit, not http-queue's latest `main`.
+
+### Upgrade fixtures
+
+`tests/Fixtures/upgrade/*.json` hold what Laravel 11 published, answered, stored and generated (replicated payloads, API responses, the assistant's operation list, saved state, ids). The pins under `tests/*/Upgrade/`, `LedgerPruneTieRealDbTest` and `ReplicatedPayloadApplyStrictTest` compare what the package does now against them. They were captured on the Laravel 11 harness by `tests/Fixtures/upgrade/GenerateUpgradeFixtures.php`, which no suite collects: it is run by path, one method at a time (`./vendor/bin/phpunit tests/Fixtures/upgrade/GenerateUpgradeFixtures.php --filter <method>`), and refuses to run on any line but 11. Never regenerate them on 13, and never to make a test pass; on 11, only when a model gains a column. A whole-class run would rewrite the random-valued fixtures (ids) as well.
