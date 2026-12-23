@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use ClarionApp\Backend\Models\User;
 use ClarionApp\ProjectPortfolio\Jobs\PullProjectJob;
 use ClarionApp\ProjectPortfolio\Models\DescriptionRequest;
+use ClarionApp\ProjectPortfolio\Pull\PullSettings;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
@@ -223,8 +224,18 @@ class SavedStateReadbackTest extends TestCase
         Carbon::setTestNow($capture->copy()->addMinutes(self::AFTER_BACKOFFS_MINUTES));
         $this->assertSame(0, Artisan::call('project-portfolio:scan'), 'the scan sweep exits 0');
         $out['scan after the back-offs'] = ['checked' => $this->checkedSince($after, $names)];
+        // The seeded projects' first pull times come from their ids, which
+        // differ between the two states and between runs; under the default
+        // in-flight cap the ones that come due first could take every slot
+        // before the unreachable one's time. Room for every location here
+        // keeps what this sweep queues independent of the ids.
+        $locations = DB::table('project_portfolio_locations')->where('node_id', self::NODE_A)->count();
+        config(['project-portfolio.pull_in_flight' => $locations + 1]);
         $this->pullSweep();
-        $out['pull after the back-offs'] = ['queued' => array_values(array_diff($this->queuedPulls($names), $seeded))];
+        $queuedAfter = $this->queuedPulls($names);
+        $this->assertLessThan(PullSettings::inFlight(), count($queuedAfter), 'premise: the in-flight cap is not what decides this sweep');
+        $this->assertLessThan(PullSettings::perRun(), count($queuedAfter), 'premise: the per-run cap is not what decides this sweep');
+        $out['pull after the back-offs'] = ['queued' => array_values(array_diff($queuedAfter, $seeded))];
         $this->workUntilEmpty();
         $out['rows after the back-offs'] = $this->rowsByName($names, $seeded, $owner, maskSeededPulls: true);
 
