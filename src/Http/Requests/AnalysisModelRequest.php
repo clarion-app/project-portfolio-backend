@@ -30,8 +30,12 @@ class AnalysisModelRequest extends FormRequest
         return $this->input('server_id');
     }
 
-    /** The raw `model`, whatever its type. */
-    public function model(): mixed
+    /**
+     * The raw `model`, whatever its type. Not named `model()`: Laravel 13's
+     * `FormRequest` declares `model($key, $modelClass, $callback)`, and a
+     * method of that name here would fail to load there.
+     */
+    public function requestedModel(): mixed
     {
         return $this->input('model');
     }

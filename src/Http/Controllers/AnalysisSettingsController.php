@@ -46,7 +46,7 @@ class AnalysisSettingsController
     public function update(AnalysisModelRequest $request): JsonResponse
     {
         $nodeId = NodeIdentity::current();
-        $refusal = $this->settings->save($nodeId, $request->serverId(), $request->model());
+        $refusal = $this->settings->save($nodeId, $request->serverId(), $request->requestedModel());
 
         if ($refusal !== null) {
             return self::refusal($refusal);
@@ -81,7 +81,7 @@ class AnalysisSettingsController
     {
         $nodeId = NodeIdentity::current();
         $serverId = $request->serverId();
-        $model = $request->model();
+        $model = $request->requestedModel();
 
         $refusal = $this->settings->refusal($nodeId, $serverId, $model);
         if ($refusal !== null) {
