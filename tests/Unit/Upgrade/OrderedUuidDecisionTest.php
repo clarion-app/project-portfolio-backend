@@ -42,10 +42,17 @@ class OrderedUuidDecisionTest extends TestCase
         ModelTest::class,
     ];
 
-    /** Consecutive same-prefix pairs to collect, and the most ids drawn to find them. */
+    /**
+     * Consecutive same-prefix pairs to collect, and the longest the drawing
+     * may go on to find them. The bound is time, not a number of ids: how
+     * many ids fall into one 10 µs unit depends on how busy the machine is,
+     * so the drawing goes on until the pairs are found. It can still fall
+     * short when every CPU is busy and one draw takes longer than the unit
+     * itself; then two consecutive draws seldom share a prefix at all.
+     */
     private const PAIRS_WANTED = 200;
 
-    private const DRAW_CAP = 200000;
+    private const DRAW_SECONDS_CAP = 60;
 
     private ?ProjectFixtures $fixtures = null;
 
@@ -152,9 +159,10 @@ class OrderedUuidDecisionTest extends TestCase
         $greater = 0;
         $less = 0;
         $drawn = 1;
+        $deadline = hrtime(true) + self::DRAW_SECONDS_CAP * 1_000_000_000;
         $previous = $model->newUniqueId();
 
-        while ($pairs < self::PAIRS_WANTED && $drawn < self::DRAW_CAP) {
+        while ($pairs < self::PAIRS_WANTED && hrtime(true) < $deadline) {
             $id = $model->newUniqueId();
             $drawn++;
             if (UuidShape::combPrefix($id) === UuidShape::combPrefix($previous)) {
