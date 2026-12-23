@@ -4,8 +4,8 @@ namespace ClarionApp\ProjectPortfolio\Models;
 
 use Carbon\CarbonInterface;
 use ClarionApp\ProjectPortfolio\Describe\RequestBound;
+use ClarionApp\ProjectPortfolio\Models\Concerns\HasOrderedUuids;
 use ClarionApp\ProjectPortfolio\Support\TextCut;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ModelTest extends Model
 {
-    use HasUuids;
+    use HasOrderedUuids;
 
     protected $table = 'project_portfolio_model_tests';
 

@@ -3,7 +3,7 @@
 namespace ClarionApp\ProjectPortfolio\Models;
 
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use ClarionApp\ProjectPortfolio\Models\Concerns\HasOrderedUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class DescriptionRequest extends Model
 {
-    use HasUuids;
+    use HasOrderedUuids;
 
     public const UPDATED_AT = null;
 
