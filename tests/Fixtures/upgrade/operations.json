@@ -1,0 +1,327 @@
+{
+    "boot_order": "node order (Project Portfolio, Scramble)",
+    "captured_on": {
+        "laravel": "11.57.2",
+        "php": "8.6.0"
+    },
+    "operations": [
+        {
+            "description": "Show this node's analysis model setting for the owner.\n\nShow this node's analysis model setting, the servers and models to choose from, and the limits.\n\nNot offered to the assistant.",
+            "method": "GET",
+            "operationId": "projectPortfolio.settings.show",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/analysis-model",
+            "summary": null
+        },
+        {
+            "description": "Choose the model server and model that write project descriptions and change notes on this node.\n\nChoose this node's analysis model server and model.\n\nNot offered to the assistant.",
+            "method": "PUT",
+            "operationId": "projectPortfolio.settings.update",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/analysis-model",
+            "summary": null
+        },
+        {
+            "description": "Clear this node's analysis model setting for the owner.\n\nClear this node's analysis model setting.\n\nNot offered to the assistant.",
+            "method": "DELETE",
+            "operationId": "projectPortfolio.settings.clear",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/analysis-model",
+            "summary": null
+        },
+        {
+            "description": "Start a test of the chosen analysis model.\n\nTest a server and model with one small request containing no project material.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.settings.test",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/analysis-model/test",
+            "summary": null
+        },
+        {
+            "description": "Show the result of the latest analysis model test.\n\nShow the signed-in user's latest test on this node.\n\nNot offered to the assistant.",
+            "method": "GET",
+            "operationId": "projectPortfolio.settings.testResult",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/analysis-model/test",
+            "summary": null
+        },
+        {
+            "description": "Show this node's portfolio settings: allowed locations, pulling, intervals and model request limits.\n\nNot offered to the assistant.",
+            "method": "GET",
+            "operationId": "projectPortfolio.nodeSettings.show",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/node",
+            "summary": null
+        },
+        {
+            "description": "Save one of this node's portfolio settings.\n\nNot offered to the assistant.",
+            "method": "PUT",
+            "operationId": "projectPortfolio.nodeSettings.update",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "setting",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/settings/node/{setting}",
+            "summary": null
+        },
+        {
+            "description": "Reset one of this node's portfolio settings to the node's configuration.\n\nNot offered to the assistant.",
+            "method": "DELETE",
+            "operationId": "projectPortfolio.nodeSettings.reset",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "setting",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/settings/node/{setting}",
+            "summary": null
+        },
+        {
+            "description": "Add an allowed location on this node.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.nodeSettings.addLocation",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/settings/node/allowed-locations",
+            "summary": null
+        },
+        {
+            "description": "Count this node's projects that only this allowed location allows.\n\nNot offered to the assistant.",
+            "method": "GET",
+            "operationId": "projectPortfolio.nodeSettings.removal",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "key",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/settings/node/allowed-locations/{key}/removal",
+            "summary": null
+        },
+        {
+            "description": "Remove an allowed location on this node.\n\nNot offered to the assistant.",
+            "method": "DELETE",
+            "operationId": "projectPortfolio.nodeSettings.removeLocation",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "key",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/settings/node/allowed-locations/{key}",
+            "summary": null
+        },
+        {
+            "description": "GET /projects — all of the user's live projects, ordered by\nlast_change_at desc, with meta (node_id, adding_enabled,\nanalysis_model).",
+            "method": "GET",
+            "operationId": "projectPortfolio.projects.index",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/projects",
+            "summary": "List the owner's projects with the facts stored for each: last change time, branch, uncommitted work, languages, activity state (active, quiet or dormant), short description and latest change note, and whether it is paused, missing or waiting for its summary"
+        },
+        {
+            "description": "Add a directory on this node to the owner's portfolio and queue its first check.\n\nPOST /projects — resolve the path, refuse with the fixed sentence, or\ncreate the record and the location (due now) and queue a check.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.projects.store",
+            "parameters": [],
+            "path": "/clarion-app/project-portfolio/projects",
+            "summary": null
+        },
+        {
+            "description": "GET /projects/{id} — the resource.",
+            "method": "GET",
+            "operationId": "projectPortfolio.projects.show",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}",
+            "summary": "Show one of the owner's projects by id with the facts stored for it: last change time, branch, uncommitted work, languages, activity state (active, quiet or dormant), short description and latest change note, and whether it is paused, missing or waiting for its summary"
+        },
+        {
+            "description": "Rename one of the owner's projects.\n\nPATCH /projects/{id} — rename (a bridged field; works whether or not\nthis node holds the project).\n\nNot offered to the assistant.",
+            "method": "PATCH",
+            "operationId": "projectPortfolio.projects.update",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}",
+            "summary": null
+        },
+        {
+            "description": "Remove one of the owner's projects from the portfolio.\n\nDELETE /projects/{id} — remove (204): this node's location row\ndeleted and the record soft-deleted, in one transaction. Allowed on\nany node.\n\nNot offered to the assistant.",
+            "method": "DELETE",
+            "operationId": "projectPortfolio.projects.remove",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}",
+            "summary": null
+        },
+        {
+            "description": "POST /projects/{id}/check — check now (202, the check queued).\nRefused 409 not_on_this_node / needs_re_add / paused.",
+            "method": "POST",
+            "operationId": "projectPortfolio.projects.check",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/check",
+            "summary": "Scan one project the owner already added, by id, now instead of waiting for its schedule, so its stored facts are refreshed; it only checks the existing project and does not add, move, pull, pause or otherwise change it"
+        },
+        {
+            "description": "Pause the scheduled checks of one of the owner's projects on this node.\n\nPOST /projects/{id}/pause — pause (200, idempotent). Refused 409\nnot_on_this_node / needs_re_add.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.projects.pause",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/pause",
+            "summary": null
+        },
+        {
+            "description": "Resume the scheduled checks of a paused project on this node and queue a check.\n\nPOST /projects/{id}/resume — resume (202, the check queued;\nidempotent). Refused 409 not_on_this_node / needs_re_add.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.projects.resume",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/resume",
+            "summary": null
+        },
+        {
+            "description": "Switch pulling of git updates on or off for one project on this node.\n\nPUT /projects/{id}/pulling — the per-project pull switch on this node\n(200, idempotent). Refused 409 not_on_this_node / needs_re_add,\npulling_off_node and not_git.\n\nNot offered to the assistant.",
+            "method": "PUT",
+            "operationId": "projectPortfolio.projects.pulling",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/pulling",
+            "summary": null
+        },
+        {
+            "description": "Pull git updates for one project now, when its branch can fast-forward.\n\nPOST /projects/{id}/pull — Pull now (202, queued, or the pull already\nqueued or running). Refused 409 not_on_this_node / needs_re_add,\npulling_off_node, pulling_off, paused, missing and not_git.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.projects.pull",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/pull",
+            "summary": null
+        },
+        {
+            "description": "Move one of the owner's projects to this node, or point it at another directory on this node.\n\nPOST /projects/{id}/move — move the project to this node, or point it\nat another directory on this node. The add order: the\nrequest rule (invalid), the node id, the owner-scoped lookup (404),\nthe add path checks, then the move's own refusals (already_held_here,\nalready_added). 202 with the resource, the check queued.\n\nNot offered to the assistant.",
+            "method": "POST",
+            "operationId": "projectPortfolio.projects.move",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/move",
+            "summary": null
+        },
+        {
+            "description": "GET /projects/{id}/change-notes — the project's change notes, newest\nfirst, 20 per page; `before` is the cursor of the next page. A cursor\nthis endpoint did not give is refused (422). Read-only.",
+            "method": "GET",
+            "operationId": "projectPortfolio.projects.changeNotes",
+            "parameters": [
+                {
+                    "in": "path",
+                    "name": "id",
+                    "required": true,
+                    "schema": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "in": "query",
+                    "name": "before",
+                    "schema": {
+                        "type": "string"
+                    }
+                }
+            ],
+            "path": "/clarion-app/project-portfolio/projects/{id}/change-notes",
+            "summary": "List one project's change notes by id, newest first: dated plain-language notes describing the changes made to the project over each period; pass before to read older notes"
+        }
+    ],
+    "path_prefix": "/clarion-app/project-portfolio"
+}

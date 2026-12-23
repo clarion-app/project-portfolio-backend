@@ -1,0 +1,1996 @@
+{
+    "captured_on": {
+        "laravel": "11.57.2",
+        "php": "8.6.0"
+    },
+    "config": {
+        "project-portfolio.allowed_roots": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a",
+        "project-portfolio.pull_interval_minutes": 90
+    },
+    "directories": [
+        [
+            "dir",
+            "allowed-a"
+        ],
+        [
+            "dir",
+            "allowed-b"
+        ],
+        [
+            "dir",
+            "allowed-a/alpha"
+        ],
+        [
+            "git",
+            "allowed-a/alpha",
+            [
+                "init",
+                "-q",
+                "-b",
+                "main"
+            ]
+        ],
+        [
+            "file",
+            "allowed-a/alpha/README.md",
+            "# Alpha\n\nA command-line tool that reads alpha files.\n"
+        ],
+        [
+            "file",
+            "allowed-a/alpha/composer.json",
+            "{\"name\": \"acme/alpha\", \"description\": \"Reads alpha files\"}\n"
+        ],
+        [
+            "file",
+            "allowed-a/alpha/src/Reader.php",
+            "<?php\n\nclass Reader {}\n"
+        ],
+        [
+            "git",
+            "allowed-a/alpha",
+            [
+                "add",
+                "-A"
+            ]
+        ],
+        [
+            "git",
+            "allowed-a/alpha",
+            [
+                "commit",
+                "-q",
+                "-m",
+                "Add the \"alpha\" reader — ünïcødé"
+            ]
+        ],
+        [
+            "dir",
+            "allowed-a/beta"
+        ],
+        [
+            "file",
+            "allowed-a/beta/README.md",
+            "# Beta\n\nNotes and drafts.\n"
+        ],
+        [
+            "file",
+            "allowed-a/beta/notes/draft.md",
+            "A draft.\n"
+        ],
+        [
+            "dir",
+            "allowed-a/foreign"
+        ],
+        [
+            "git",
+            "allowed-a/foreign",
+            [
+                "init",
+                "-q",
+                "-b",
+                "main"
+            ]
+        ],
+        [
+            "file",
+            "allowed-a/foreign/README.md",
+            "# Foreign\n"
+        ],
+        [
+            "git",
+            "allowed-a/foreign",
+            [
+                "add",
+                "-A"
+            ]
+        ],
+        [
+            "git",
+            "allowed-a/foreign",
+            [
+                "commit",
+                "-q",
+                "-m",
+                "initial"
+            ]
+        ]
+    ],
+    "directory_root": "/tmp/project-portfolio-upgrade-fixtures/responses",
+    "hand_set": [
+        {
+            "reason": "backend's local_nodes row for this node, which the backend writes when the node is set up; this package only reads its name.",
+            "row": {
+                "backend_url": "http://workstation.example.test",
+                "created_at": "2026-11-23 12:34:56",
+                "name": "Fixture workstation",
+                "node_id": "11111111-1111-4111-8111-111111111111",
+                "updated_at": "2026-11-23 12:34:56",
+                "wallet_address": null
+            },
+            "table": "local_nodes"
+        },
+        {
+            "id": "b0870d01-9877-436e-a2b6-462476db4cbc",
+            "reason": "The running model test: requested over HTTP, then set to the state its job's claim writes (running, token cleared, started_at), because a job cannot be stopped between its claim and its model request here.",
+            "set": {
+                "started_at": "2026-12-23 12:34:26",
+                "state": "running",
+                "token": null
+            },
+            "table": "project_portfolio_model_tests"
+        }
+    ],
+    "node_id": "11111111-1111-4111-8111-111111111111",
+    "now": "2026-12-23 12:34:56",
+    "requests": [
+        {
+            "as": "owner",
+            "body": "{\"data\":[{\"id\":\"0a0b4cb2-2267-4fcf-86de-41bc39a6a30c\",\"name\":\"alpha\",\"directory_name\":\"alpha\",\"kind\":\"git\",\"languages\":[\"PHP\",\"Markdown\"],\"manifest\":{\"kind\":\"composer\",\"name\":\"acme\\/alpha\",\"description\":\"Reads alpha files\"},\"activity_state\":\"dormant\",\"at_risk\":false,\"paused\":false,\"missing\":false,\"first_seen_at\":\"2026-12-23T09:34:56+00:00\",\"last_change_at\":\"2026-01-01T00:00:00+00:00\",\"git\":{\"branch\":\"main\",\"detached\":false,\"has_upstream\":false,\"ahead\":null,\"behind\":null,\"uncommitted\":0,\"uncommitted_since\":null,\"last_commit_at\":\"2026-01-01T00:00:00+00:00\",\"last_commit_subject\":\"Add the \\\"alpha\\\" reader \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9\",\"commits_7d\":0,\"commits_30d\":0,\"diverged\":false},\"plain\":null,\"file_count\":3,\"file_count_capped\":false,\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"node_name\":\"Fixture workstation\",\"held_here\":true,\"needs_re_add\":false,\"location\":{\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-a\\/alpha\",\"last_checked_at\":\"2026-12-23T09:34:56+00:00\",\"next_check_at\":\"2026-12-23T10:04:56+00:00\",\"check_requested_at\":null,\"checking\":false,\"error\":null},\"description\":{\"text\":\"A stand-in description of the project.\",\"produced_at\":\"2026-12-23T10:34:56+00:00\",\"model\":\"model-one\"},\"latest_change_note\":{\"id\":\"e0932229-1c99-5846-b3ed-053c30720ac7\",\"text\":\"Change note 0 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:34:56+00:00\",\"period_start\":\"2026-12-23T10:49:56+00:00\",\"period_end\":\"2026-12-23T11:33:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},\"summary_pending\":false,\"summary_pending_reason\":null,\"pull\":{\"node_enabled\":true,\"enabled\":true,\"interval_minutes\":90,\"state\":\"never\",\"state_message\":\"Not pulled yet. The first pull is due within the pull interval.\",\"result\":null,\"commits\":null,\"ahead\":null,\"behind\":null,\"fetched_at\":null,\"next_attempt_at\":null,\"backing_off\":false,\"can_pull_now\":true}},{\"id\":\"8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3\",\"name\":\"beta\",\"directory_name\":\"beta\",\"kind\":\"plain\",\"languages\":[\"Markdown\"],\"manifest\":null,\"activity_state\":\"dormant\",\"at_risk\":false,\"paused\":false,\"missing\":false,\"first_seen_at\":\"2026-12-23T09:34:56+00:00\",\"last_change_at\":\"2026-01-01T00:00:00+00:00\",\"git\":null,\"plain\":{\"newest_mtime\":\"2026-01-01T00:00:00+00:00\"},\"file_count\":2,\"file_count_capped\":false,\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"node_name\":\"Fixture workstation\",\"held_here\":true,\"needs_re_add\":false,\"location\":{\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-a\\/beta\",\"last_checked_at\":\"2026-12-23T09:34:56+00:00\",\"next_check_at\":\"2026-12-23T10:04:56+00:00\",\"check_requested_at\":null,\"checking\":false,\"error\":null},\"description\":{\"text\":\"A stand-in description of the project.\",\"produced_at\":\"2026-12-23T10:34:56+00:00\",\"model\":\"model-one\"},\"latest_change_note\":{\"id\":\"2b43bde1-69d0-5fff-8805-386208d0f1bb\",\"text\":\"The only change note on beta.\",\"written_at\":\"2026-12-23T11:04:56+00:00\",\"period_start\":\"2026-12-23T10:19:56+00:00\",\"period_end\":\"2026-12-23T11:03:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},\"summary_pending\":false,\"summary_pending_reason\":null,\"pull\":null}],\"meta\":{\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"adding_enabled\":true,\"analysis_model\":\"set\"}}",
+            "json": {
+                "data": [
+                    {
+                        "activity_state": "dormant",
+                        "at_risk": false,
+                        "description": {
+                            "model": "model-one",
+                            "produced_at": "2026-12-23T10:34:56+00:00",
+                            "text": "A stand-in description of the project."
+                        },
+                        "directory_name": "alpha",
+                        "file_count": 3,
+                        "file_count_capped": false,
+                        "first_seen_at": "2026-12-23T09:34:56+00:00",
+                        "git": {
+                            "ahead": null,
+                            "behind": null,
+                            "branch": "main",
+                            "commits_30d": 0,
+                            "commits_7d": 0,
+                            "detached": false,
+                            "diverged": false,
+                            "has_upstream": false,
+                            "last_commit_at": "2026-01-01T00:00:00+00:00",
+                            "last_commit_subject": "Add the \"alpha\" reader — ünïcødé",
+                            "uncommitted": 0,
+                            "uncommitted_since": null
+                        },
+                        "held_here": true,
+                        "id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                        "kind": "git",
+                        "languages": [
+                            "PHP",
+                            "Markdown"
+                        ],
+                        "last_change_at": "2026-01-01T00:00:00+00:00",
+                        "latest_change_note": {
+                            "change_kind": "commits",
+                            "id": "e0932229-1c99-5846-b3ed-053c30720ac7",
+                            "model": "model-one",
+                            "period_end": "2026-12-23T11:33:56+00:00",
+                            "period_start": "2026-12-23T10:49:56+00:00",
+                            "text": "Change note 0 on alpha: \"quoted\" a/b — ünïcødé.",
+                            "written_at": "2026-12-23T11:34:56+00:00"
+                        },
+                        "location": {
+                            "check_requested_at": null,
+                            "checking": false,
+                            "error": null,
+                            "last_checked_at": "2026-12-23T09:34:56+00:00",
+                            "next_check_at": "2026-12-23T10:04:56+00:00",
+                            "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/alpha"
+                        },
+                        "manifest": {
+                            "description": "Reads alpha files",
+                            "kind": "composer",
+                            "name": "acme/alpha"
+                        },
+                        "missing": false,
+                        "name": "alpha",
+                        "needs_re_add": false,
+                        "node_id": "11111111-1111-4111-8111-111111111111",
+                        "node_name": "Fixture workstation",
+                        "paused": false,
+                        "plain": null,
+                        "pull": {
+                            "ahead": null,
+                            "backing_off": false,
+                            "behind": null,
+                            "can_pull_now": true,
+                            "commits": null,
+                            "enabled": true,
+                            "fetched_at": null,
+                            "interval_minutes": 90,
+                            "next_attempt_at": null,
+                            "node_enabled": true,
+                            "result": null,
+                            "state": "never",
+                            "state_message": "Not pulled yet. The first pull is due within the pull interval."
+                        },
+                        "summary_pending": false,
+                        "summary_pending_reason": null
+                    },
+                    {
+                        "activity_state": "dormant",
+                        "at_risk": false,
+                        "description": {
+                            "model": "model-one",
+                            "produced_at": "2026-12-23T10:34:56+00:00",
+                            "text": "A stand-in description of the project."
+                        },
+                        "directory_name": "beta",
+                        "file_count": 2,
+                        "file_count_capped": false,
+                        "first_seen_at": "2026-12-23T09:34:56+00:00",
+                        "git": null,
+                        "held_here": true,
+                        "id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                        "kind": "plain",
+                        "languages": [
+                            "Markdown"
+                        ],
+                        "last_change_at": "2026-01-01T00:00:00+00:00",
+                        "latest_change_note": {
+                            "change_kind": "commits",
+                            "id": "2b43bde1-69d0-5fff-8805-386208d0f1bb",
+                            "model": "model-one",
+                            "period_end": "2026-12-23T11:03:56+00:00",
+                            "period_start": "2026-12-23T10:19:56+00:00",
+                            "text": "The only change note on beta.",
+                            "written_at": "2026-12-23T11:04:56+00:00"
+                        },
+                        "location": {
+                            "check_requested_at": null,
+                            "checking": false,
+                            "error": null,
+                            "last_checked_at": "2026-12-23T09:34:56+00:00",
+                            "next_check_at": "2026-12-23T10:04:56+00:00",
+                            "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/beta"
+                        },
+                        "manifest": null,
+                        "missing": false,
+                        "name": "beta",
+                        "needs_re_add": false,
+                        "node_id": "11111111-1111-4111-8111-111111111111",
+                        "node_name": "Fixture workstation",
+                        "paused": false,
+                        "plain": {
+                            "newest_mtime": "2026-01-01T00:00:00+00:00"
+                        },
+                        "pull": null,
+                        "summary_pending": false,
+                        "summary_pending_reason": null
+                    }
+                ],
+                "meta": {
+                    "adding_enabled": true,
+                    "analysis_model": "set",
+                    "node_id": "11111111-1111-4111-8111-111111111111"
+                }
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects"
+        },
+        {
+            "as": "owner",
+            "body": "{\"id\":\"0a0b4cb2-2267-4fcf-86de-41bc39a6a30c\",\"name\":\"alpha\",\"directory_name\":\"alpha\",\"kind\":\"git\",\"languages\":[\"PHP\",\"Markdown\"],\"manifest\":{\"kind\":\"composer\",\"name\":\"acme\\/alpha\",\"description\":\"Reads alpha files\"},\"activity_state\":\"dormant\",\"at_risk\":false,\"paused\":false,\"missing\":false,\"first_seen_at\":\"2026-12-23T09:34:56+00:00\",\"last_change_at\":\"2026-01-01T00:00:00+00:00\",\"git\":{\"branch\":\"main\",\"detached\":false,\"has_upstream\":false,\"ahead\":null,\"behind\":null,\"uncommitted\":0,\"uncommitted_since\":null,\"last_commit_at\":\"2026-01-01T00:00:00+00:00\",\"last_commit_subject\":\"Add the \\\"alpha\\\" reader \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9\",\"commits_7d\":0,\"commits_30d\":0,\"diverged\":false},\"plain\":null,\"file_count\":3,\"file_count_capped\":false,\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"node_name\":\"Fixture workstation\",\"held_here\":true,\"needs_re_add\":false,\"location\":{\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-a\\/alpha\",\"last_checked_at\":\"2026-12-23T09:34:56+00:00\",\"next_check_at\":\"2026-12-23T10:04:56+00:00\",\"check_requested_at\":null,\"checking\":false,\"error\":null},\"description\":{\"text\":\"A stand-in description of the project.\",\"produced_at\":\"2026-12-23T10:34:56+00:00\",\"model\":\"model-one\"},\"latest_change_note\":{\"id\":\"e0932229-1c99-5846-b3ed-053c30720ac7\",\"text\":\"Change note 0 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:34:56+00:00\",\"period_start\":\"2026-12-23T10:49:56+00:00\",\"period_end\":\"2026-12-23T11:33:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},\"summary_pending\":false,\"summary_pending_reason\":null,\"pull\":{\"node_enabled\":true,\"enabled\":true,\"interval_minutes\":90,\"state\":\"never\",\"state_message\":\"Not pulled yet. The first pull is due within the pull interval.\",\"result\":null,\"commits\":null,\"ahead\":null,\"behind\":null,\"fetched_at\":null,\"next_attempt_at\":null,\"backing_off\":false,\"can_pull_now\":true}}",
+            "json": {
+                "activity_state": "dormant",
+                "at_risk": false,
+                "description": {
+                    "model": "model-one",
+                    "produced_at": "2026-12-23T10:34:56+00:00",
+                    "text": "A stand-in description of the project."
+                },
+                "directory_name": "alpha",
+                "file_count": 3,
+                "file_count_capped": false,
+                "first_seen_at": "2026-12-23T09:34:56+00:00",
+                "git": {
+                    "ahead": null,
+                    "behind": null,
+                    "branch": "main",
+                    "commits_30d": 0,
+                    "commits_7d": 0,
+                    "detached": false,
+                    "diverged": false,
+                    "has_upstream": false,
+                    "last_commit_at": "2026-01-01T00:00:00+00:00",
+                    "last_commit_subject": "Add the \"alpha\" reader — ünïcødé",
+                    "uncommitted": 0,
+                    "uncommitted_since": null
+                },
+                "held_here": true,
+                "id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                "kind": "git",
+                "languages": [
+                    "PHP",
+                    "Markdown"
+                ],
+                "last_change_at": "2026-01-01T00:00:00+00:00",
+                "latest_change_note": {
+                    "change_kind": "commits",
+                    "id": "e0932229-1c99-5846-b3ed-053c30720ac7",
+                    "model": "model-one",
+                    "period_end": "2026-12-23T11:33:56+00:00",
+                    "period_start": "2026-12-23T10:49:56+00:00",
+                    "text": "Change note 0 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "written_at": "2026-12-23T11:34:56+00:00"
+                },
+                "location": {
+                    "check_requested_at": null,
+                    "checking": false,
+                    "error": null,
+                    "last_checked_at": "2026-12-23T09:34:56+00:00",
+                    "next_check_at": "2026-12-23T10:04:56+00:00",
+                    "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/alpha"
+                },
+                "manifest": {
+                    "description": "Reads alpha files",
+                    "kind": "composer",
+                    "name": "acme/alpha"
+                },
+                "missing": false,
+                "name": "alpha",
+                "needs_re_add": false,
+                "node_id": "11111111-1111-4111-8111-111111111111",
+                "node_name": "Fixture workstation",
+                "paused": false,
+                "plain": null,
+                "pull": {
+                    "ahead": null,
+                    "backing_off": false,
+                    "behind": null,
+                    "can_pull_now": true,
+                    "commits": null,
+                    "enabled": true,
+                    "fetched_at": null,
+                    "interval_minutes": 90,
+                    "next_attempt_at": null,
+                    "node_enabled": true,
+                    "result": null,
+                    "state": "never",
+                    "state_message": "Not pulled yet. The first pull is due within the pull interval."
+                },
+                "summary_pending": false,
+                "summary_pending_reason": null
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects/0a0b4cb2-2267-4fcf-86de-41bc39a6a30c"
+        },
+        {
+            "as": "owner",
+            "body": "{\"id\":\"8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3\",\"name\":\"beta\",\"directory_name\":\"beta\",\"kind\":\"plain\",\"languages\":[\"Markdown\"],\"manifest\":null,\"activity_state\":\"dormant\",\"at_risk\":false,\"paused\":false,\"missing\":false,\"first_seen_at\":\"2026-12-23T09:34:56+00:00\",\"last_change_at\":\"2026-01-01T00:00:00+00:00\",\"git\":null,\"plain\":{\"newest_mtime\":\"2026-01-01T00:00:00+00:00\"},\"file_count\":2,\"file_count_capped\":false,\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"node_name\":\"Fixture workstation\",\"held_here\":true,\"needs_re_add\":false,\"location\":{\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-a\\/beta\",\"last_checked_at\":\"2026-12-23T09:34:56+00:00\",\"next_check_at\":\"2026-12-23T10:04:56+00:00\",\"check_requested_at\":null,\"checking\":false,\"error\":null},\"description\":{\"text\":\"A stand-in description of the project.\",\"produced_at\":\"2026-12-23T10:34:56+00:00\",\"model\":\"model-one\"},\"latest_change_note\":{\"id\":\"2b43bde1-69d0-5fff-8805-386208d0f1bb\",\"text\":\"The only change note on beta.\",\"written_at\":\"2026-12-23T11:04:56+00:00\",\"period_start\":\"2026-12-23T10:19:56+00:00\",\"period_end\":\"2026-12-23T11:03:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},\"summary_pending\":false,\"summary_pending_reason\":null,\"pull\":null}",
+            "json": {
+                "activity_state": "dormant",
+                "at_risk": false,
+                "description": {
+                    "model": "model-one",
+                    "produced_at": "2026-12-23T10:34:56+00:00",
+                    "text": "A stand-in description of the project."
+                },
+                "directory_name": "beta",
+                "file_count": 2,
+                "file_count_capped": false,
+                "first_seen_at": "2026-12-23T09:34:56+00:00",
+                "git": null,
+                "held_here": true,
+                "id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                "kind": "plain",
+                "languages": [
+                    "Markdown"
+                ],
+                "last_change_at": "2026-01-01T00:00:00+00:00",
+                "latest_change_note": {
+                    "change_kind": "commits",
+                    "id": "2b43bde1-69d0-5fff-8805-386208d0f1bb",
+                    "model": "model-one",
+                    "period_end": "2026-12-23T11:03:56+00:00",
+                    "period_start": "2026-12-23T10:19:56+00:00",
+                    "text": "The only change note on beta.",
+                    "written_at": "2026-12-23T11:04:56+00:00"
+                },
+                "location": {
+                    "check_requested_at": null,
+                    "checking": false,
+                    "error": null,
+                    "last_checked_at": "2026-12-23T09:34:56+00:00",
+                    "next_check_at": "2026-12-23T10:04:56+00:00",
+                    "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/beta"
+                },
+                "manifest": null,
+                "missing": false,
+                "name": "beta",
+                "needs_re_add": false,
+                "node_id": "11111111-1111-4111-8111-111111111111",
+                "node_name": "Fixture workstation",
+                "paused": false,
+                "plain": {
+                    "newest_mtime": "2026-01-01T00:00:00+00:00"
+                },
+                "pull": null,
+                "summary_pending": false,
+                "summary_pending_reason": null
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects/8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3"
+        },
+        {
+            "as": "owner",
+            "body": "{\"data\":[{\"id\":\"e0932229-1c99-5846-b3ed-053c30720ac7\",\"text\":\"Change note 0 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:34:56+00:00\",\"period_start\":\"2026-12-23T10:49:56+00:00\",\"period_end\":\"2026-12-23T11:33:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"2994dde6-9ffe-5229-b9ff-af411682af85\",\"text\":\"Change note 1 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:27:56+00:00\",\"period_start\":\"2026-12-23T10:42:56+00:00\",\"period_end\":\"2026-12-23T11:26:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"ec3e738f-0dd9-50b7-941e-650c45703f05\",\"text\":\"Change note 2 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:20:56+00:00\",\"period_start\":\"2026-12-23T10:35:56+00:00\",\"period_end\":\"2026-12-23T11:19:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"8f6121f8-1b3e-5a8c-8b49-e43a78c29979\",\"text\":\"Change note 3 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:13:56+00:00\",\"period_start\":\"2026-12-23T10:28:56+00:00\",\"period_end\":\"2026-12-23T11:12:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"77b25dc5-db04-58cb-bada-da161245f841\",\"text\":\"Change note 4 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T11:06:56+00:00\",\"period_start\":\"2026-12-23T10:21:56+00:00\",\"period_end\":\"2026-12-23T11:05:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"d3a5282f-7a3f-57c9-822a-91ea5e53b549\",\"text\":\"Change note 5 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:59:56+00:00\",\"period_start\":\"2026-12-23T10:14:56+00:00\",\"period_end\":\"2026-12-23T10:58:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"50adb964-9b51-52e7-bb4c-ed671267e559\",\"text\":\"Change note 6 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:52:56+00:00\",\"period_start\":\"2026-12-23T10:07:56+00:00\",\"period_end\":\"2026-12-23T10:51:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"55924a18-4518-54e0-86ad-1dcf50431abe\",\"text\":\"Change note 7 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:45:56+00:00\",\"period_start\":\"2026-12-23T10:00:56+00:00\",\"period_end\":\"2026-12-23T10:44:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"3f0574ed-886e-5a74-ab67-e2f3a4212f5f\",\"text\":\"Change note 8 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:38:56+00:00\",\"period_start\":\"2026-12-23T09:53:56+00:00\",\"period_end\":\"2026-12-23T10:37:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"8093a357-973b-5099-902d-b2623eb334f5\",\"text\":\"Change note 9 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:31:56+00:00\",\"period_start\":\"2026-12-23T09:46:56+00:00\",\"period_end\":\"2026-12-23T10:30:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"43e4c16b-cf38-5104-82c9-8d3e53e08bbe\",\"text\":\"Change note 10 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:24:56+00:00\",\"period_start\":\"2026-12-23T09:39:56+00:00\",\"period_end\":\"2026-12-23T10:23:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"e4e387de-0e6e-5e84-b68e-3ad1f8c1e179\",\"text\":\"Change note 11 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:17:56+00:00\",\"period_start\":\"2026-12-23T09:32:56+00:00\",\"period_end\":\"2026-12-23T10:16:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"29bb8863-9626-5fc6-bc97-c218ba3eaf74\",\"text\":\"Change note 12 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:10:56+00:00\",\"period_start\":\"2026-12-23T09:25:56+00:00\",\"period_end\":\"2026-12-23T10:09:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"b67a7db6-570a-54ca-98de-df0c5283b4cf\",\"text\":\"Change note 13 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T10:03:56+00:00\",\"period_start\":\"2026-12-23T09:18:56+00:00\",\"period_end\":\"2026-12-23T10:02:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"25a1f254-89dc-5392-bdd0-806af1eed8fe\",\"text\":\"Change note 14 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:56:56+00:00\",\"period_start\":\"2026-12-23T09:11:56+00:00\",\"period_end\":\"2026-12-23T09:55:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"da8eda0e-f376-5124-99d9-9c69dca5c819\",\"text\":\"Change note 15 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:49:56+00:00\",\"period_start\":\"2026-12-23T09:04:56+00:00\",\"period_end\":\"2026-12-23T09:48:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"b4877929-55ca-51cb-8d5d-c349373347f1\",\"text\":\"Change note 16 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:42:56+00:00\",\"period_start\":\"2026-12-23T08:57:56+00:00\",\"period_end\":\"2026-12-23T09:41:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"a6ad4d4a-c9b1-5a77-bef8-63b8904a8581\",\"text\":\"Change note 17 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:35:56+00:00\",\"period_start\":\"2026-12-23T08:50:56+00:00\",\"period_end\":\"2026-12-23T09:34:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"8179042f-4f85-5f3c-b958-2a61a5ce3a1c\",\"text\":\"Change note 18 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:28:56+00:00\",\"period_start\":\"2026-12-23T08:43:56+00:00\",\"period_end\":\"2026-12-23T09:27:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"429535a8-2c67-5fa1-a2f1-87d0f8f84654\",\"text\":\"Change note 19 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:21:56+00:00\",\"period_start\":\"2026-12-23T08:36:56+00:00\",\"period_end\":\"2026-12-23T09:20:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"}],\"meta\":{\"next_cursor\":\"MjAyNi0xMi0yMyAwOToyMTo1Nnw0Mjk1MzVhOC0yYzY3LTVmYTEtYTJmMS04N2QwZjhmODQ2NTQ=\"}}",
+            "json": {
+                "data": [
+                    {
+                        "change_kind": "commits",
+                        "id": "e0932229-1c99-5846-b3ed-053c30720ac7",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T11:33:56+00:00",
+                        "period_start": "2026-12-23T10:49:56+00:00",
+                        "text": "Change note 0 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T11:34:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "2994dde6-9ffe-5229-b9ff-af411682af85",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T11:26:56+00:00",
+                        "period_start": "2026-12-23T10:42:56+00:00",
+                        "text": "Change note 1 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T11:27:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "ec3e738f-0dd9-50b7-941e-650c45703f05",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T11:19:56+00:00",
+                        "period_start": "2026-12-23T10:35:56+00:00",
+                        "text": "Change note 2 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T11:20:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "8f6121f8-1b3e-5a8c-8b49-e43a78c29979",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T11:12:56+00:00",
+                        "period_start": "2026-12-23T10:28:56+00:00",
+                        "text": "Change note 3 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T11:13:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "77b25dc5-db04-58cb-bada-da161245f841",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T11:05:56+00:00",
+                        "period_start": "2026-12-23T10:21:56+00:00",
+                        "text": "Change note 4 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T11:06:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "d3a5282f-7a3f-57c9-822a-91ea5e53b549",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:58:56+00:00",
+                        "period_start": "2026-12-23T10:14:56+00:00",
+                        "text": "Change note 5 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:59:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "50adb964-9b51-52e7-bb4c-ed671267e559",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:51:56+00:00",
+                        "period_start": "2026-12-23T10:07:56+00:00",
+                        "text": "Change note 6 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:52:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "55924a18-4518-54e0-86ad-1dcf50431abe",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:44:56+00:00",
+                        "period_start": "2026-12-23T10:00:56+00:00",
+                        "text": "Change note 7 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:45:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "3f0574ed-886e-5a74-ab67-e2f3a4212f5f",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:37:56+00:00",
+                        "period_start": "2026-12-23T09:53:56+00:00",
+                        "text": "Change note 8 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:38:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "8093a357-973b-5099-902d-b2623eb334f5",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:30:56+00:00",
+                        "period_start": "2026-12-23T09:46:56+00:00",
+                        "text": "Change note 9 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:31:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "43e4c16b-cf38-5104-82c9-8d3e53e08bbe",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:23:56+00:00",
+                        "period_start": "2026-12-23T09:39:56+00:00",
+                        "text": "Change note 10 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:24:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "e4e387de-0e6e-5e84-b68e-3ad1f8c1e179",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:16:56+00:00",
+                        "period_start": "2026-12-23T09:32:56+00:00",
+                        "text": "Change note 11 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:17:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "29bb8863-9626-5fc6-bc97-c218ba3eaf74",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:09:56+00:00",
+                        "period_start": "2026-12-23T09:25:56+00:00",
+                        "text": "Change note 12 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:10:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "b67a7db6-570a-54ca-98de-df0c5283b4cf",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T10:02:56+00:00",
+                        "period_start": "2026-12-23T09:18:56+00:00",
+                        "text": "Change note 13 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T10:03:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "25a1f254-89dc-5392-bdd0-806af1eed8fe",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:55:56+00:00",
+                        "period_start": "2026-12-23T09:11:56+00:00",
+                        "text": "Change note 14 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:56:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "da8eda0e-f376-5124-99d9-9c69dca5c819",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:48:56+00:00",
+                        "period_start": "2026-12-23T09:04:56+00:00",
+                        "text": "Change note 15 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:49:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "b4877929-55ca-51cb-8d5d-c349373347f1",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:41:56+00:00",
+                        "period_start": "2026-12-23T08:57:56+00:00",
+                        "text": "Change note 16 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:42:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "a6ad4d4a-c9b1-5a77-bef8-63b8904a8581",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:34:56+00:00",
+                        "period_start": "2026-12-23T08:50:56+00:00",
+                        "text": "Change note 17 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:35:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "8179042f-4f85-5f3c-b958-2a61a5ce3a1c",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:27:56+00:00",
+                        "period_start": "2026-12-23T08:43:56+00:00",
+                        "text": "Change note 18 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:28:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "429535a8-2c67-5fa1-a2f1-87d0f8f84654",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:20:56+00:00",
+                        "period_start": "2026-12-23T08:36:56+00:00",
+                        "text": "Change note 19 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:21:56+00:00"
+                    }
+                ],
+                "meta": {
+                    "next_cursor": "MjAyNi0xMi0yMyAwOToyMTo1Nnw0Mjk1MzVhOC0yYzY3LTVmYTEtYTJmMS04N2QwZjhmODQ2NTQ="
+                }
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects/0a0b4cb2-2267-4fcf-86de-41bc39a6a30c/change-notes"
+        },
+        {
+            "as": "owner",
+            "body": "{\"data\":[{\"id\":\"278373d6-1972-5df7-bf78-30c1a97c6dc8\",\"text\":\"Change note 20 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:21:56+00:00\",\"period_start\":\"2026-12-23T08:36:56+00:00\",\"period_end\":\"2026-12-23T09:20:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"},{\"id\":\"8b52ea8b-dedc-5942-9ea2-5cd3bffbddf7\",\"text\":\"Change note 21 on alpha: \\\"quoted\\\" a\\/b \\u2014 \\u00fcn\\u00efc\\u00f8d\\u00e9.\",\"written_at\":\"2026-12-23T09:14:56+00:00\",\"period_start\":\"2026-12-23T08:29:56+00:00\",\"period_end\":\"2026-12-23T09:13:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"}],\"meta\":{\"next_cursor\":null}}",
+            "json": {
+                "data": [
+                    {
+                        "change_kind": "commits",
+                        "id": "278373d6-1972-5df7-bf78-30c1a97c6dc8",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:20:56+00:00",
+                        "period_start": "2026-12-23T08:36:56+00:00",
+                        "text": "Change note 20 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:21:56+00:00"
+                    },
+                    {
+                        "change_kind": "commits",
+                        "id": "8b52ea8b-dedc-5942-9ea2-5cd3bffbddf7",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T09:13:56+00:00",
+                        "period_start": "2026-12-23T08:29:56+00:00",
+                        "text": "Change note 21 on alpha: \"quoted\" a/b — ünïcødé.",
+                        "written_at": "2026-12-23T09:14:56+00:00"
+                    }
+                ],
+                "meta": {
+                    "next_cursor": null
+                }
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects/0a0b4cb2-2267-4fcf-86de-41bc39a6a30c/change-notes?before=MjAyNi0xMi0yMyAwOToyMTo1Nnw0Mjk1MzVhOC0yYzY3LTVmYTEtYTJmMS04N2QwZjhmODQ2NTQ%3D"
+        },
+        {
+            "as": "owner",
+            "body": "{\"data\":[{\"id\":\"2b43bde1-69d0-5fff-8805-386208d0f1bb\",\"text\":\"The only change note on beta.\",\"written_at\":\"2026-12-23T11:04:56+00:00\",\"period_start\":\"2026-12-23T10:19:56+00:00\",\"period_end\":\"2026-12-23T11:03:56+00:00\",\"model\":\"model-one\",\"change_kind\":\"commits\"}],\"meta\":{\"next_cursor\":null}}",
+            "json": {
+                "data": [
+                    {
+                        "change_kind": "commits",
+                        "id": "2b43bde1-69d0-5fff-8805-386208d0f1bb",
+                        "model": "model-one",
+                        "period_end": "2026-12-23T11:03:56+00:00",
+                        "period_start": "2026-12-23T10:19:56+00:00",
+                        "text": "The only change note on beta.",
+                        "written_at": "2026-12-23T11:04:56+00:00"
+                    }
+                ],
+                "meta": {
+                    "next_cursor": null
+                }
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects/8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3/change-notes"
+        },
+        {
+            "as": "owner",
+            "body": "{\"available\":true,\"setting\":{\"server_id\":\"efa77ba6-5bd7-4532-bb7c-0435085b6b1c\",\"server_name\":\"Stand-in server\",\"model\":\"model-one\",\"changed_at\":\"2026-12-23T09:34:56+00:00\",\"server_exists\":true,\"model_listed\":true},\"servers\":[{\"id\":\"ce8aec1c-6f09-44d1-822c-41b56e5e461c\",\"name\":\"Failing server\",\"models\":[\"model-x\"]},{\"id\":\"efa77ba6-5bd7-4532-bb7c-0435085b6b1c\",\"name\":\"Stand-in server\",\"models\":[\"model-one\",\"model-two\"]}],\"limits\":{\"per_run\":20,\"per_day\":200},\"setup_sentence\":null}",
+            "json": {
+                "available": true,
+                "limits": {
+                    "per_day": 200,
+                    "per_run": 20
+                },
+                "servers": [
+                    {
+                        "id": "ce8aec1c-6f09-44d1-822c-41b56e5e461c",
+                        "models": [
+                            "model-x"
+                        ],
+                        "name": "Failing server"
+                    },
+                    {
+                        "id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                        "models": [
+                            "model-one",
+                            "model-two"
+                        ],
+                        "name": "Stand-in server"
+                    }
+                ],
+                "setting": {
+                    "changed_at": "2026-12-23T09:34:56+00:00",
+                    "model": "model-one",
+                    "model_listed": true,
+                    "server_exists": true,
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "server_name": "Stand-in server"
+                },
+                "setup_sentence": null
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model"
+        },
+        {
+            "as": "owner",
+            "body": "{\"id\":\"cd16d9d5-9217-4549-843e-cae3fd219ced\",\"server_id\":\"efa77ba6-5bd7-4532-bb7c-0435085b6b1c\",\"server_name\":\"Stand-in server\",\"model\":\"model-one\",\"state\":\"succeeded\",\"message\":\"The model answered. This choice works.\",\"queued_at\":\"2026-12-23T12:04:56+00:00\",\"started_at\":\"2026-12-23T12:04:56+00:00\",\"finished_at\":\"2026-12-23T12:04:56+00:00\"}",
+            "json": {
+                "finished_at": "2026-12-23T12:04:56+00:00",
+                "id": "cd16d9d5-9217-4549-843e-cae3fd219ced",
+                "message": "The model answered. This choice works.",
+                "model": "model-one",
+                "queued_at": "2026-12-23T12:04:56+00:00",
+                "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                "server_name": "Stand-in server",
+                "started_at": "2026-12-23T12:04:56+00:00",
+                "state": "succeeded"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model/test"
+        },
+        {
+            "as": "tester_queued",
+            "body": "{\"id\":\"4851c5fd-aedf-4a31-a15e-38ce4a21ba78\",\"server_id\":\"efa77ba6-5bd7-4532-bb7c-0435085b6b1c\",\"server_name\":\"Stand-in server\",\"model\":\"model-one\",\"state\":\"queued\",\"message\":\"Testing\\u2026\",\"queued_at\":\"2026-12-23T12:33:56+00:00\",\"started_at\":null,\"finished_at\":null}",
+            "json": {
+                "finished_at": null,
+                "id": "4851c5fd-aedf-4a31-a15e-38ce4a21ba78",
+                "message": "Testing…",
+                "model": "model-one",
+                "queued_at": "2026-12-23T12:33:56+00:00",
+                "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                "server_name": "Stand-in server",
+                "started_at": null,
+                "state": "queued"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model/test"
+        },
+        {
+            "as": "tester_running",
+            "body": "{\"id\":\"b0870d01-9877-436e-a2b6-462476db4cbc\",\"server_id\":\"efa77ba6-5bd7-4532-bb7c-0435085b6b1c\",\"server_name\":\"Stand-in server\",\"model\":\"model-two\",\"state\":\"running\",\"message\":\"Testing\\u2026\",\"queued_at\":\"2026-12-23T12:33:56+00:00\",\"started_at\":\"2026-12-23T12:34:26+00:00\",\"finished_at\":null}",
+            "json": {
+                "finished_at": null,
+                "id": "b0870d01-9877-436e-a2b6-462476db4cbc",
+                "message": "Testing…",
+                "model": "model-two",
+                "queued_at": "2026-12-23T12:33:56+00:00",
+                "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                "server_name": "Stand-in server",
+                "started_at": "2026-12-23T12:34:26+00:00",
+                "state": "running"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model/test"
+        },
+        {
+            "as": "tester_failed",
+            "body": "{\"id\":\"c36d8afe-c6b0-4fd0-8892-0609a1fc9ddc\",\"server_id\":\"ce8aec1c-6f09-44d1-822c-41b56e5e461c\",\"server_name\":\"Failing server\",\"model\":\"model-x\",\"state\":\"failed\",\"message\":\"The model server refused or failed the request (HTTP 401).\",\"queued_at\":\"2026-12-23T12:04:56+00:00\",\"started_at\":\"2026-12-23T12:04:56+00:00\",\"finished_at\":\"2026-12-23T12:04:56+00:00\"}",
+            "json": {
+                "finished_at": "2026-12-23T12:04:56+00:00",
+                "id": "c36d8afe-c6b0-4fd0-8892-0609a1fc9ddc",
+                "message": "The model server refused or failed the request (HTTP 401).",
+                "model": "model-x",
+                "queued_at": "2026-12-23T12:04:56+00:00",
+                "server_id": "ce8aec1c-6f09-44d1-822c-41b56e5e461c",
+                "server_name": "Failing server",
+                "started_at": "2026-12-23T12:04:56+00:00",
+                "state": "failed"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model/test"
+        },
+        {
+            "as": "tester_abandoned",
+            "body": "{\"id\":\"a0984978-224a-4585-94a7-c03c7ae377b1\",\"server_id\":\"efa77ba6-5bd7-4532-bb7c-0435085b6b1c\",\"server_name\":\"Stand-in server\",\"model\":\"model-two\",\"state\":\"abandoned\",\"message\":\"The test did not finish. Try again.\",\"queued_at\":\"2026-12-23T12:14:56+00:00\",\"started_at\":null,\"finished_at\":null}",
+            "json": {
+                "finished_at": null,
+                "id": "a0984978-224a-4585-94a7-c03c7ae377b1",
+                "message": "The test did not finish. Try again.",
+                "model": "model-two",
+                "queued_at": "2026-12-23T12:14:56+00:00",
+                "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                "server_name": "Stand-in server",
+                "started_at": null,
+                "state": "abandoned"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model/test"
+        },
+        {
+            "as": "owner",
+            "body": "{\"node_configured\":true,\"setup_sentence\":null,\"changed_at\":\"2026-12-23T09:34:56Z\",\"allowed_locations\":{\"source\":\"settings\",\"max\":100,\"locations\":[{\"key\":\"0c565209cd36ff36708aaeed779051a4ee4767d65942bc82567ae6f055a44d0d\",\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-a\",\"status\":\"directory\",\"whole_disk\":false},{\"key\":\"448998d88fc1bae2200a18bd05467c613604726b268b37aa700b8cc8e18dce8f\",\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-b\",\"status\":\"directory\",\"whole_disk\":false}]},\"pull_enabled\":{\"value\":true,\"source\":\"configuration\"},\"pull_interval_minutes\":{\"value\":90,\"source\":\"configuration\",\"min\":60,\"max\":525600},\"scan_interval_minutes\":{\"value\":30,\"source\":\"settings\",\"min\":1,\"max\":525600},\"requests_per_run\":{\"value\":20,\"source\":\"configuration\",\"min\":0,\"max\":1000000},\"requests_per_day\":{\"value\":200,\"source\":\"configuration\",\"min\":0,\"max\":1000000}}",
+            "json": {
+                "allowed_locations": {
+                    "locations": [
+                        {
+                            "key": "0c565209cd36ff36708aaeed779051a4ee4767d65942bc82567ae6f055a44d0d",
+                            "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a",
+                            "status": "directory",
+                            "whole_disk": false
+                        },
+                        {
+                            "key": "448998d88fc1bae2200a18bd05467c613604726b268b37aa700b8cc8e18dce8f",
+                            "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-b",
+                            "status": "directory",
+                            "whole_disk": false
+                        }
+                    ],
+                    "max": 100,
+                    "source": "settings"
+                },
+                "changed_at": "2026-12-23T09:34:56Z",
+                "node_configured": true,
+                "pull_enabled": {
+                    "source": "configuration",
+                    "value": true
+                },
+                "pull_interval_minutes": {
+                    "max": 525600,
+                    "min": 60,
+                    "source": "configuration",
+                    "value": 90
+                },
+                "requests_per_day": {
+                    "max": 1000000,
+                    "min": 0,
+                    "source": "configuration",
+                    "value": 200
+                },
+                "requests_per_run": {
+                    "max": 1000000,
+                    "min": 0,
+                    "source": "configuration",
+                    "value": 20
+                },
+                "scan_interval_minutes": {
+                    "max": 525600,
+                    "min": 1,
+                    "source": "settings",
+                    "value": 30
+                },
+                "setup_sentence": null
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/node"
+        },
+        {
+            "as": "owner",
+            "body": "{\"key\":\"0c565209cd36ff36708aaeed779051a4ee4767d65942bc82567ae6f055a44d0d\",\"affected_projects\":3}",
+            "json": {
+                "affected_projects": 3,
+                "key": "0c565209cd36ff36708aaeed779051a4ee4767d65942bc82567ae6f055a44d0d"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/node/allowed-locations/0c565209cd36ff36708aaeed779051a4ee4767d65942bc82567ae6f055a44d0d/removal"
+        },
+        {
+            "as": "owner",
+            "body": "{\"key\":\"448998d88fc1bae2200a18bd05467c613604726b268b37aa700b8cc8e18dce8f\",\"affected_projects\":0}",
+            "json": {
+                "affected_projects": 0,
+                "key": "448998d88fc1bae2200a18bd05467c613604726b268b37aa700b8cc8e18dce8f"
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/node/allowed-locations/448998d88fc1bae2200a18bd05467c613604726b268b37aa700b8cc8e18dce8f/removal"
+        },
+        {
+            "as": "other",
+            "body": "{\"data\":[{\"id\":\"2ac3e089-e721-44e2-9e42-34e07d7ec606\",\"name\":\"foreign\",\"directory_name\":\"foreign\",\"kind\":\"git\",\"languages\":[\"Markdown\"],\"manifest\":null,\"activity_state\":\"dormant\",\"at_risk\":false,\"paused\":false,\"missing\":false,\"first_seen_at\":\"2026-12-23T09:34:56+00:00\",\"last_change_at\":\"2026-01-01T00:00:00+00:00\",\"git\":{\"branch\":\"main\",\"detached\":false,\"has_upstream\":false,\"ahead\":null,\"behind\":null,\"uncommitted\":0,\"uncommitted_since\":null,\"last_commit_at\":\"2026-01-01T00:00:00+00:00\",\"last_commit_subject\":\"initial\",\"commits_7d\":0,\"commits_30d\":0,\"diverged\":false},\"plain\":null,\"file_count\":1,\"file_count_capped\":false,\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"node_name\":\"Fixture workstation\",\"held_here\":true,\"needs_re_add\":false,\"location\":{\"path\":\"\\/tmp\\/project-portfolio-upgrade-fixtures\\/responses\\/allowed-a\\/foreign\",\"last_checked_at\":\"2026-12-23T09:34:56+00:00\",\"next_check_at\":\"2026-12-23T10:04:56+00:00\",\"check_requested_at\":null,\"checking\":false,\"error\":null},\"description\":{\"text\":\"A stand-in description of the project.\",\"produced_at\":\"2026-12-23T10:34:56+00:00\",\"model\":\"model-one\"},\"latest_change_note\":null,\"summary_pending\":false,\"summary_pending_reason\":null,\"pull\":{\"node_enabled\":true,\"enabled\":true,\"interval_minutes\":90,\"state\":\"never\",\"state_message\":\"Not pulled yet. The first pull is due within the pull interval.\",\"result\":null,\"commits\":null,\"ahead\":null,\"behind\":null,\"fetched_at\":null,\"next_attempt_at\":null,\"backing_off\":false,\"can_pull_now\":true}}],\"meta\":{\"node_id\":\"11111111-1111-4111-8111-111111111111\",\"adding_enabled\":true,\"analysis_model\":\"set\"}}",
+            "json": {
+                "data": [
+                    {
+                        "activity_state": "dormant",
+                        "at_risk": false,
+                        "description": {
+                            "model": "model-one",
+                            "produced_at": "2026-12-23T10:34:56+00:00",
+                            "text": "A stand-in description of the project."
+                        },
+                        "directory_name": "foreign",
+                        "file_count": 1,
+                        "file_count_capped": false,
+                        "first_seen_at": "2026-12-23T09:34:56+00:00",
+                        "git": {
+                            "ahead": null,
+                            "behind": null,
+                            "branch": "main",
+                            "commits_30d": 0,
+                            "commits_7d": 0,
+                            "detached": false,
+                            "diverged": false,
+                            "has_upstream": false,
+                            "last_commit_at": "2026-01-01T00:00:00+00:00",
+                            "last_commit_subject": "initial",
+                            "uncommitted": 0,
+                            "uncommitted_since": null
+                        },
+                        "held_here": true,
+                        "id": "2ac3e089-e721-44e2-9e42-34e07d7ec606",
+                        "kind": "git",
+                        "languages": [
+                            "Markdown"
+                        ],
+                        "last_change_at": "2026-01-01T00:00:00+00:00",
+                        "latest_change_note": null,
+                        "location": {
+                            "check_requested_at": null,
+                            "checking": false,
+                            "error": null,
+                            "last_checked_at": "2026-12-23T09:34:56+00:00",
+                            "next_check_at": "2026-12-23T10:04:56+00:00",
+                            "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/foreign"
+                        },
+                        "manifest": null,
+                        "missing": false,
+                        "name": "foreign",
+                        "needs_re_add": false,
+                        "node_id": "11111111-1111-4111-8111-111111111111",
+                        "node_name": "Fixture workstation",
+                        "paused": false,
+                        "plain": null,
+                        "pull": {
+                            "ahead": null,
+                            "backing_off": false,
+                            "behind": null,
+                            "can_pull_now": true,
+                            "commits": null,
+                            "enabled": true,
+                            "fetched_at": null,
+                            "interval_minutes": 90,
+                            "next_attempt_at": null,
+                            "node_enabled": true,
+                            "result": null,
+                            "state": "never",
+                            "state_message": "Not pulled yet. The first pull is due within the pull interval."
+                        },
+                        "summary_pending": false,
+                        "summary_pending_reason": null
+                    }
+                ],
+                "meta": {
+                    "adding_enabled": true,
+                    "analysis_model": "set",
+                    "node_id": "11111111-1111-4111-8111-111111111111"
+                }
+            },
+            "method": "GET",
+            "status": 200,
+            "uri": "/projects"
+        },
+        {
+            "as": "other",
+            "body": "{\"message\":\"No project with this id is in your portfolio.\"}",
+            "json": {
+                "message": "No project with this id is in your portfolio."
+            },
+            "method": "GET",
+            "status": 404,
+            "uri": "/projects/0a0b4cb2-2267-4fcf-86de-41bc39a6a30c"
+        },
+        {
+            "as": "other",
+            "body": "null",
+            "json": null,
+            "method": "GET",
+            "status": 200,
+            "uri": "/settings/analysis-model/test"
+        }
+    ],
+    "routes": [
+        "projects",
+        "projects/{id}",
+        "projects/{id}/change-notes",
+        "settings/analysis-model",
+        "settings/analysis-model/test",
+        "settings/node",
+        "settings/node/allowed-locations/{key}/removal"
+    ],
+    "tables": [
+        {
+            "rows": [
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "owner@example.test",
+                    "email_verified_at": null,
+                    "id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "name": "Fixture Owner",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "other@example.test",
+                    "email_verified_at": null,
+                    "id": "71956b32-1e6e-4ea3-a278-646635eddd46",
+                    "name": "Fixture Other",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "tester-queued@example.test",
+                    "email_verified_at": null,
+                    "id": "3b042463-44e9-48fd-ba23-5bdfb6f9104d",
+                    "name": "Fixture Tester queued",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "tester-running@example.test",
+                    "email_verified_at": null,
+                    "id": "50130c40-1a9b-4144-b4e4-bef05eff417d",
+                    "name": "Fixture Tester running",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "tester-failed@example.test",
+                    "email_verified_at": null,
+                    "id": "6e7d9d1b-2abf-4bd3-a009-fa9596a5c266",
+                    "name": "Fixture Tester failed",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "tester-abandoned@example.test",
+                    "email_verified_at": null,
+                    "id": "9a762b6b-4615-4549-89af-11068ca9b7da",
+                    "name": "Fixture Tester abandoned",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "email": "CF3nze4ZXm@example.test",
+                    "email_verified_at": null,
+                    "id": "b77397e3-80c1-46ea-8bc4-54a288ab497f",
+                    "name": "Test User Pm4qYU",
+                    "password": "not-a-real-hash",
+                    "remember_token": null,
+                    "updated_at": "2026-12-23 09:34:56"
+                }
+            ],
+            "table": "users"
+        },
+        {
+            "rows": [
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "name": "Stand-in server",
+                    "provider_type": "openai",
+                    "server_url": "http://127.0.0.1:40217",
+                    "token": "eyJpdiI6IjdjU3FXVUgrRUR6ZVdLc2trcEFTSWc9PSIsInZhbHVlIjoieDhQOXJ6b3MvMzUwMjRRV1dxN0ZJWlp4RFJURkExZVFYVWtWbWE4bjN2RT0iLCJtYWMiOiI4ZDQ5NTdmYWQyMDNhOTA3NTJkYzg3NjFjNGU1YWQ2NDBkOGY0NDU5Yjc0MzEyMjIyZTc5NTU3ODAzZTA1YjEzIiwidGFnIjoiIn0=",
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "id": "ce8aec1c-6f09-44d1-822c-41b56e5e461c",
+                    "name": "Failing server",
+                    "provider_type": "openai",
+                    "server_url": "http://127.0.0.1:35853",
+                    "token": "eyJpdiI6Imdtd09HY2p1RklUeVkzTnZ6TTlDUXc9PSIsInZhbHVlIjoiYjNrNFhKNU1aTldNN2tuTXdJM3Vic3FyZDlsWEw2ZE1tWElBNFR2MXNUOD0iLCJtYWMiOiIzMjE4MGM1ZjBiNzgwYTVmZTRmNzNjN2VlNTNiNGZkNjhlMzZlNWJmODNkOTA5NTAwYTAxYTdmYWIwNWVkZTNhIiwidGFnIjoiIn0=",
+                    "updated_at": "2026-12-23 09:34:56"
+                }
+            ],
+            "table": "llm_servers"
+        },
+        {
+            "rows": [
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "id": "1abcd468-2f99-4355-9268-14c4e338db6b",
+                    "name": "model-one",
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "id": "3cc18fc7-9a39-4705-8741-66764afa87e0",
+                    "name": "model-two",
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "updated_at": "2026-12-23 09:34:56"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "id": "8c5c594b-668c-4f21-b2c6-8f4e2a301df8",
+                    "name": "model-x",
+                    "server_id": "ce8aec1c-6f09-44d1-822c-41b56e5e461c",
+                    "updated_at": "2026-12-23 09:34:56"
+                }
+            ],
+            "table": "language_models"
+        },
+        {
+            "rows": [
+                {
+                    "backend_url": "http://workstation.example.test",
+                    "created_at": "2026-11-23 12:34:56",
+                    "id": 1,
+                    "name": "Fixture workstation",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "updated_at": "2026-11-23 12:34:56",
+                    "wallet_address": null
+                }
+            ],
+            "table": "local_nodes"
+        },
+        {
+            "rows": [
+                {
+                    "changed_at": "2026-12-23 09:34:56",
+                    "created_at": "2026-12-23 09:34:56",
+                    "model": "model-one",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "updated_at": "2026-12-23 09:34:56"
+                }
+            ],
+            "table": "project_portfolio_settings"
+        },
+        {
+            "rows": [
+                {
+                    "allowed_locations": "[\"/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a\",\"/tmp/project-portfolio-upgrade-fixtures/responses/allowed-b\"]",
+                    "changed_at": "2026-12-23 09:34:56",
+                    "created_at": "2026-12-23 09:34:56",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "pull_enabled": null,
+                    "pull_interval_minutes": null,
+                    "requests_per_day": null,
+                    "requests_per_run": null,
+                    "scan_interval_minutes": 30,
+                    "updated_at": "2026-12-23 09:34:56"
+                }
+            ],
+            "table": "project_portfolio_node_settings"
+        },
+        {
+            "rows": [
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "description": "A stand-in description of the project.",
+                    "description_at": "2026-12-23 10:34:56",
+                    "description_fingerprint": "688aacfd612ecc0add451acdf3beb1b79069697ab96179a79f7e173a8436f523",
+                    "description_model": "model-one",
+                    "directory_name": "alpha",
+                    "file_count": 3,
+                    "file_count_capped": 0,
+                    "first_seen_at": "2026-12-23 09:34:56",
+                    "git_ahead": null,
+                    "git_behind": null,
+                    "git_branch": "main",
+                    "git_commits_30d": 0,
+                    "git_commits_7d": 0,
+                    "git_detached": 0,
+                    "git_has_upstream": 0,
+                    "git_last_commit_at": "2026-01-01 00:00:00",
+                    "git_last_commit_subject": "Add the \"alpha\" reader — ünïcødé",
+                    "git_uncommitted": 0,
+                    "git_uncommitted_since": null,
+                    "holder_epoch": 1798018496000,
+                    "id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "kind": "git",
+                    "languages": "[\"PHP\",\"Markdown\"]",
+                    "last_change_at": "2026-01-01 00:00:00",
+                    "location_key": "9bb4e2e7-9f24-534e-818b-79f3e7b4aef7",
+                    "manifest_description": "Reads alpha files",
+                    "manifest_kind": "composer",
+                    "manifest_name": "acme/alpha",
+                    "missing": 0,
+                    "name": "alpha",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "paused": 0,
+                    "plain_newest_mtime": null,
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "description": "A stand-in description of the project.",
+                    "description_at": "2026-12-23 10:34:56",
+                    "description_fingerprint": "35f786f46482dbcbf86604ba3c531e613896c34ef3aa383c441b758df556cb84",
+                    "description_model": "model-one",
+                    "directory_name": "beta",
+                    "file_count": 2,
+                    "file_count_capped": 0,
+                    "first_seen_at": "2026-12-23 09:34:56",
+                    "git_ahead": null,
+                    "git_behind": null,
+                    "git_branch": null,
+                    "git_commits_30d": null,
+                    "git_commits_7d": null,
+                    "git_detached": 0,
+                    "git_has_upstream": 0,
+                    "git_last_commit_at": null,
+                    "git_last_commit_subject": null,
+                    "git_uncommitted": null,
+                    "git_uncommitted_since": null,
+                    "holder_epoch": 1798018496000,
+                    "id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                    "kind": "plain",
+                    "languages": "[\"Markdown\"]",
+                    "last_change_at": "2026-01-01 00:00:00",
+                    "location_key": "1e7a44be-80ea-520b-90cf-3d880d7abad9",
+                    "manifest_description": null,
+                    "manifest_kind": null,
+                    "manifest_name": null,
+                    "missing": 0,
+                    "name": "beta",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "paused": 0,
+                    "plain_newest_mtime": "2026-01-01 00:00:00",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e"
+                },
+                {
+                    "created_at": "2026-12-23 09:34:56",
+                    "deleted_at": null,
+                    "description": "A stand-in description of the project.",
+                    "description_at": "2026-12-23 10:34:56",
+                    "description_fingerprint": "ff977ad99cc9d2d90c2da8953cb454157a407e1d7f6eb8ac1a9cf9001abd5c59",
+                    "description_model": "model-one",
+                    "directory_name": "foreign",
+                    "file_count": 1,
+                    "file_count_capped": 0,
+                    "first_seen_at": "2026-12-23 09:34:56",
+                    "git_ahead": null,
+                    "git_behind": null,
+                    "git_branch": "main",
+                    "git_commits_30d": 0,
+                    "git_commits_7d": 0,
+                    "git_detached": 0,
+                    "git_has_upstream": 0,
+                    "git_last_commit_at": "2026-01-01 00:00:00",
+                    "git_last_commit_subject": "initial",
+                    "git_uncommitted": 0,
+                    "git_uncommitted_since": null,
+                    "holder_epoch": 1798018496000,
+                    "id": "2ac3e089-e721-44e2-9e42-34e07d7ec606",
+                    "kind": "git",
+                    "languages": "[\"Markdown\"]",
+                    "last_change_at": "2026-01-01 00:00:00",
+                    "location_key": "fa651f9e-ee6b-52a5-81c1-a750a1a659fd",
+                    "manifest_description": null,
+                    "manifest_kind": null,
+                    "manifest_name": null,
+                    "missing": 0,
+                    "name": "foreign",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "paused": 0,
+                    "plain_newest_mtime": null,
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "71956b32-1e6e-4ea3-a278-646635eddd46"
+                }
+            ],
+            "table": "project_portfolio_projects"
+        },
+        {
+            "rows": [
+                {
+                    "check_requested_at": null,
+                    "claim_token": null,
+                    "claimed_until": null,
+                    "coalesced_publish_at": null,
+                    "consecutive_failures": 0,
+                    "created_at": "2026-12-23 09:34:56",
+                    "describe_attempt_id": null,
+                    "describe_attempted_at": "2026-12-23 10:34:56",
+                    "describe_failed_at": null,
+                    "describe_reason": null,
+                    "error_code": null,
+                    "error_message": null,
+                    "fingerprint": "e8a86de3bfff4c4da186a279a8b50ca61a371dc413a5465372f7c375b414ea1a",
+                    "head_oid": "6fd3e51429aecd7d5b266b416ffdabca7e1ee0fa",
+                    "holder_epoch": 1798018496000,
+                    "last_checked_at": "2026-12-23 09:34:56",
+                    "last_success_at": "2026-12-23 09:34:56",
+                    "material_fingerprint": "688aacfd612ecc0add451acdf3beb1b79069697ab96179a79f7e173a8436f523",
+                    "next_check_at": "2026-12-23 10:04:56",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "note_attempt_id": null,
+                    "note_attempted_at": null,
+                    "note_base_at": "2026-12-23 09:34:56",
+                    "note_base_branch": "main",
+                    "note_base_detached": 0,
+                    "note_base_fingerprint": "686521bef3585d56ed8e4689ea03839df950705b0146cb00787c77854da75ebd",
+                    "note_base_head_oid": "6fd3e51429aecd7d5b266b416ffdabca7e1ee0fa",
+                    "note_base_kind": "git",
+                    "note_base_uncommitted_count": 0,
+                    "note_failed_at": null,
+                    "note_hour_from": null,
+                    "note_owed_since": null,
+                    "note_reason": null,
+                    "note_seen_fingerprint": "686521bef3585d56ed8e4689ea03839df950705b0146cb00787c77854da75ebd",
+                    "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/alpha",
+                    "path_hash": "22a16c9bfba71ff76ae72bb34ec2e0d13105c3211eb0d800fe97290a918c049c",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "pull_ahead": null,
+                    "pull_attempt_id": null,
+                    "pull_behind": null,
+                    "pull_commits": null,
+                    "pull_enabled": 1,
+                    "pull_failures": 0,
+                    "pull_fetched_at": null,
+                    "pull_interrupted_at": null,
+                    "pull_message": null,
+                    "pull_next_at": null,
+                    "pull_phase": null,
+                    "pull_queued_at": null,
+                    "pull_queued_token": null,
+                    "pull_remote_key": null,
+                    "pull_requested_at": null,
+                    "pull_result": null,
+                    "pull_result_at": null,
+                    "pull_started_at": null,
+                    "pull_until": null,
+                    "pull_update_from": null,
+                    "pull_update_to": null,
+                    "uncommitted_fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    "updated_at": "2026-12-23 10:34:56"
+                },
+                {
+                    "check_requested_at": null,
+                    "claim_token": null,
+                    "claimed_until": null,
+                    "coalesced_publish_at": null,
+                    "consecutive_failures": 0,
+                    "created_at": "2026-12-23 09:34:56",
+                    "describe_attempt_id": null,
+                    "describe_attempted_at": "2026-12-23 10:34:56",
+                    "describe_failed_at": null,
+                    "describe_reason": null,
+                    "error_code": null,
+                    "error_message": null,
+                    "fingerprint": "33566d87e6ce64c775a40ec5bd2cab7b3a6b31eb5daf061eb752c169c4095c3c",
+                    "head_oid": null,
+                    "holder_epoch": 1798018496000,
+                    "last_checked_at": "2026-12-23 09:34:56",
+                    "last_success_at": "2026-12-23 09:34:56",
+                    "material_fingerprint": "35f786f46482dbcbf86604ba3c531e613896c34ef3aa383c441b758df556cb84",
+                    "next_check_at": "2026-12-23 10:04:56",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "note_attempt_id": null,
+                    "note_attempted_at": null,
+                    "note_base_at": "2026-12-23 09:34:56",
+                    "note_base_branch": null,
+                    "note_base_detached": 0,
+                    "note_base_fingerprint": "33566d87e6ce64c775a40ec5bd2cab7b3a6b31eb5daf061eb752c169c4095c3c",
+                    "note_base_head_oid": null,
+                    "note_base_kind": "plain",
+                    "note_base_uncommitted_count": null,
+                    "note_failed_at": null,
+                    "note_hour_from": null,
+                    "note_owed_since": null,
+                    "note_reason": null,
+                    "note_seen_fingerprint": "33566d87e6ce64c775a40ec5bd2cab7b3a6b31eb5daf061eb752c169c4095c3c",
+                    "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/beta",
+                    "path_hash": "f143999ef8abac888168244bd1dd1e74c83b7ccaa5b6c473f08dac4326332fd5",
+                    "project_id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                    "pull_ahead": null,
+                    "pull_attempt_id": null,
+                    "pull_behind": null,
+                    "pull_commits": null,
+                    "pull_enabled": 1,
+                    "pull_failures": 0,
+                    "pull_fetched_at": null,
+                    "pull_interrupted_at": null,
+                    "pull_message": null,
+                    "pull_next_at": null,
+                    "pull_phase": null,
+                    "pull_queued_at": null,
+                    "pull_queued_token": null,
+                    "pull_remote_key": null,
+                    "pull_requested_at": null,
+                    "pull_result": null,
+                    "pull_result_at": null,
+                    "pull_started_at": null,
+                    "pull_until": null,
+                    "pull_update_from": null,
+                    "pull_update_to": null,
+                    "uncommitted_fingerprint": null,
+                    "updated_at": "2026-12-23 10:34:56"
+                },
+                {
+                    "check_requested_at": null,
+                    "claim_token": null,
+                    "claimed_until": null,
+                    "coalesced_publish_at": null,
+                    "consecutive_failures": 0,
+                    "created_at": "2026-12-23 09:34:56",
+                    "describe_attempt_id": null,
+                    "describe_attempted_at": "2026-12-23 10:34:56",
+                    "describe_failed_at": null,
+                    "describe_reason": null,
+                    "error_code": null,
+                    "error_message": null,
+                    "fingerprint": "f78164ced8104a14c26a94abab572c3bf99ee1bf4a8f3240fdb8680bdf2878a3",
+                    "head_oid": "2013c81671f41cd29e06792c3aa0fa1ddc15f807",
+                    "holder_epoch": 1798018496000,
+                    "last_checked_at": "2026-12-23 09:34:56",
+                    "last_success_at": "2026-12-23 09:34:56",
+                    "material_fingerprint": "ff977ad99cc9d2d90c2da8953cb454157a407e1d7f6eb8ac1a9cf9001abd5c59",
+                    "next_check_at": "2026-12-23 10:04:56",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "note_attempt_id": null,
+                    "note_attempted_at": null,
+                    "note_base_at": "2026-12-23 09:34:56",
+                    "note_base_branch": "main",
+                    "note_base_detached": 0,
+                    "note_base_fingerprint": "c18ddd883bd0a60423363fbf70151f0d76a77bd85b4d1102f239f4afd4175a39",
+                    "note_base_head_oid": "2013c81671f41cd29e06792c3aa0fa1ddc15f807",
+                    "note_base_kind": "git",
+                    "note_base_uncommitted_count": 0,
+                    "note_failed_at": null,
+                    "note_hour_from": null,
+                    "note_owed_since": null,
+                    "note_reason": null,
+                    "note_seen_fingerprint": "c18ddd883bd0a60423363fbf70151f0d76a77bd85b4d1102f239f4afd4175a39",
+                    "path": "/tmp/project-portfolio-upgrade-fixtures/responses/allowed-a/foreign",
+                    "path_hash": "3577b14e5347e46cee3af4ac9fd9eaf0bb447a078a2beb8b6759390b8970f729",
+                    "project_id": "2ac3e089-e721-44e2-9e42-34e07d7ec606",
+                    "pull_ahead": null,
+                    "pull_attempt_id": null,
+                    "pull_behind": null,
+                    "pull_commits": null,
+                    "pull_enabled": 1,
+                    "pull_failures": 0,
+                    "pull_fetched_at": null,
+                    "pull_interrupted_at": null,
+                    "pull_message": null,
+                    "pull_next_at": null,
+                    "pull_phase": null,
+                    "pull_queued_at": null,
+                    "pull_queued_token": null,
+                    "pull_remote_key": null,
+                    "pull_requested_at": null,
+                    "pull_result": null,
+                    "pull_result_at": null,
+                    "pull_started_at": null,
+                    "pull_until": null,
+                    "pull_update_from": null,
+                    "pull_update_to": null,
+                    "uncommitted_fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    "updated_at": "2026-12-23 10:34:56"
+                }
+            ],
+            "table": "project_portfolio_locations"
+        },
+        {
+            "rows": [
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "e0932229-1c99-5846-b3ed-053c30720ac7",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 11:33:56",
+                    "period_start": "2026-12-23 10:49:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 0 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 11:34:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "2994dde6-9ffe-5229-b9ff-af411682af85",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 11:26:56",
+                    "period_start": "2026-12-23 10:42:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 1 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 11:27:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "ec3e738f-0dd9-50b7-941e-650c45703f05",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 11:19:56",
+                    "period_start": "2026-12-23 10:35:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 2 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 11:20:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "8f6121f8-1b3e-5a8c-8b49-e43a78c29979",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 11:12:56",
+                    "period_start": "2026-12-23 10:28:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 3 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 11:13:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "77b25dc5-db04-58cb-bada-da161245f841",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 11:05:56",
+                    "period_start": "2026-12-23 10:21:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 4 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 11:06:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "d3a5282f-7a3f-57c9-822a-91ea5e53b549",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:58:56",
+                    "period_start": "2026-12-23 10:14:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 5 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:59:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "50adb964-9b51-52e7-bb4c-ed671267e559",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:51:56",
+                    "period_start": "2026-12-23 10:07:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 6 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:52:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "55924a18-4518-54e0-86ad-1dcf50431abe",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:44:56",
+                    "period_start": "2026-12-23 10:00:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 7 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:45:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "3f0574ed-886e-5a74-ab67-e2f3a4212f5f",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:37:56",
+                    "period_start": "2026-12-23 09:53:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 8 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:38:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "8093a357-973b-5099-902d-b2623eb334f5",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:30:56",
+                    "period_start": "2026-12-23 09:46:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 9 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:31:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "43e4c16b-cf38-5104-82c9-8d3e53e08bbe",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:23:56",
+                    "period_start": "2026-12-23 09:39:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 10 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:24:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "e4e387de-0e6e-5e84-b68e-3ad1f8c1e179",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:16:56",
+                    "period_start": "2026-12-23 09:32:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 11 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:17:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "29bb8863-9626-5fc6-bc97-c218ba3eaf74",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:09:56",
+                    "period_start": "2026-12-23 09:25:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 12 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:10:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "b67a7db6-570a-54ca-98de-df0c5283b4cf",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 10:02:56",
+                    "period_start": "2026-12-23 09:18:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 13 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 10:03:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "25a1f254-89dc-5392-bdd0-806af1eed8fe",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:55:56",
+                    "period_start": "2026-12-23 09:11:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 14 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:56:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "da8eda0e-f376-5124-99d9-9c69dca5c819",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:48:56",
+                    "period_start": "2026-12-23 09:04:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 15 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:49:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "b4877929-55ca-51cb-8d5d-c349373347f1",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:41:56",
+                    "period_start": "2026-12-23 08:57:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 16 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:42:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "a6ad4d4a-c9b1-5a77-bef8-63b8904a8581",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:34:56",
+                    "period_start": "2026-12-23 08:50:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 17 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:35:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "8179042f-4f85-5f3c-b958-2a61a5ce3a1c",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:27:56",
+                    "period_start": "2026-12-23 08:43:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 18 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:28:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "429535a8-2c67-5fa1-a2f1-87d0f8f84654",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:20:56",
+                    "period_start": "2026-12-23 08:36:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 19 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:21:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "278373d6-1972-5df7-bf78-30c1a97c6dc8",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:20:56",
+                    "period_start": "2026-12-23 08:36:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 20 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:21:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "8b52ea8b-dedc-5942-9ea2-5cd3bffbddf7",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 09:13:56",
+                    "period_start": "2026-12-23 08:29:56",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "text": "Change note 21 on alpha: \"quoted\" a/b — ünïcødé.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 09:14:56"
+                },
+                {
+                    "change_kind": "commits",
+                    "created_at": "2026-12-23 10:34:56",
+                    "deleted_at": null,
+                    "id": "2b43bde1-69d0-5fff-8805-386208d0f1bb",
+                    "model": "model-one",
+                    "period_end": "2026-12-23 11:03:56",
+                    "period_start": "2026-12-23 10:19:56",
+                    "project_id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                    "text": "The only change note on beta.",
+                    "updated_at": "2026-12-23 10:34:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "written_at": "2026-12-23 11:04:56"
+                }
+            ],
+            "table": "project_portfolio_change_notes"
+        },
+        {
+            "rows": [
+                {
+                    "capped": 0,
+                    "created_at": "2026-12-23 09:34:56",
+                    "entries": "C3J1dPF11ctNYTAyYzA0NzM3MjI1MzDgyssvSS3WTylKTCsBSVoiywEA",
+                    "entry_count": 2,
+                    "fingerprint": "33566d87e6ce64c775a40ec5bd2cab7b3a6b31eb5daf061eb752c169c4095c3c",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "project_id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                    "updated_at": "2026-12-23 09:34:56"
+                }
+            ],
+            "table": "project_portfolio_note_listings"
+        },
+        {
+            "rows": [
+                {
+                    "attempt_id": null,
+                    "attempt_project_id": null,
+                    "attempt_started_at": null,
+                    "attempt_until": null,
+                    "attempt_work": null,
+                    "backoff_until": null,
+                    "created_at": "2026-12-23 10:34:56",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "queued_at": null,
+                    "queued_token": null,
+                    "run_budget": 20,
+                    "run_end_reason": "nothing",
+                    "run_ended_at": "2026-12-23 10:34:56",
+                    "run_id": "5527761f-2a42-40f0-8294-b3581dbaa25a",
+                    "run_sent": 3,
+                    "run_skip_users": "[]",
+                    "run_started_at": "2026-12-23 10:34:56",
+                    "updated_at": "2026-12-23 10:34:56"
+                }
+            ],
+            "table": "project_portfolio_describe_lanes"
+        },
+        {
+            "rows": [
+                {
+                    "attempt_id": "c83566ae-5fa2-47f7-8367-436cb2824fab",
+                    "counted_at": "2026-12-23 10:34:56",
+                    "created_at": "2026-12-23 10:34:56",
+                    "id": "a3880c10-29e4-456e-8859-f4ddebbed07d",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "project_id": "0a0b4cb2-2267-4fcf-86de-41bc39a6a30c",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "work": "description"
+                },
+                {
+                    "attempt_id": "db36fed2-5813-4f77-a613-3409f3a32019",
+                    "counted_at": "2026-12-23 10:34:56",
+                    "created_at": "2026-12-23 10:34:56",
+                    "id": "a3880c10-3c4c-4230-8bdc-baa3cd676bd7",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "project_id": "2ac3e089-e721-44e2-9e42-34e07d7ec606",
+                    "user_id": "71956b32-1e6e-4ea3-a278-646635eddd46",
+                    "work": "description"
+                },
+                {
+                    "attempt_id": "328d56fe-b1e9-4e6a-85f7-4f86f26ef129",
+                    "counted_at": "2026-12-23 10:34:56",
+                    "created_at": "2026-12-23 10:34:56",
+                    "id": "a3880c10-45b2-4bc4-a5d4-cfd2bd7fc709",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "project_id": "8a32de8b-0fd4-42dc-89c0-ec7c922ddfd3",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+                    "work": "description"
+                }
+            ],
+            "table": "project_portfolio_description_requests"
+        },
+        {
+            "rows": [
+                {
+                    "created_at": "2026-12-23 12:04:56",
+                    "finished_at": "2026-12-23 12:04:56",
+                    "id": "cd16d9d5-9217-4549-843e-cae3fd219ced",
+                    "model": "model-one",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "queued_at": "2026-12-23 12:04:56",
+                    "reason": null,
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "started_at": "2026-12-23 12:04:56",
+                    "state": "succeeded",
+                    "token": null,
+                    "updated_at": "2026-12-23 12:04:56",
+                    "user_id": "5607a64e-b357-4117-aa7a-503e1b03c76e"
+                },
+                {
+                    "created_at": "2026-12-23 12:04:56",
+                    "finished_at": "2026-12-23 12:04:56",
+                    "id": "c36d8afe-c6b0-4fd0-8892-0609a1fc9ddc",
+                    "model": "model-x",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "queued_at": "2026-12-23 12:04:56",
+                    "reason": "The model server refused or failed the request (HTTP 401).",
+                    "server_id": "ce8aec1c-6f09-44d1-822c-41b56e5e461c",
+                    "started_at": "2026-12-23 12:04:56",
+                    "state": "failed",
+                    "token": null,
+                    "updated_at": "2026-12-23 12:04:56",
+                    "user_id": "6e7d9d1b-2abf-4bd3-a009-fa9596a5c266"
+                },
+                {
+                    "created_at": "2026-12-23 12:14:56",
+                    "finished_at": null,
+                    "id": "a0984978-224a-4585-94a7-c03c7ae377b1",
+                    "model": "model-two",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "queued_at": "2026-12-23 12:14:56",
+                    "reason": null,
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "started_at": null,
+                    "state": "queued",
+                    "token": "4d8b52e6-b02d-47b5-b889-e45c16a07553",
+                    "updated_at": "2026-12-23 12:14:56",
+                    "user_id": "9a762b6b-4615-4549-89af-11068ca9b7da"
+                },
+                {
+                    "created_at": "2026-12-23 12:33:56",
+                    "finished_at": null,
+                    "id": "4851c5fd-aedf-4a31-a15e-38ce4a21ba78",
+                    "model": "model-one",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "queued_at": "2026-12-23 12:33:56",
+                    "reason": null,
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "started_at": null,
+                    "state": "queued",
+                    "token": "5823f1bc-5a30-43a2-99b8-cbb2034e47e9",
+                    "updated_at": "2026-12-23 12:33:56",
+                    "user_id": "3b042463-44e9-48fd-ba23-5bdfb6f9104d"
+                },
+                {
+                    "created_at": "2026-12-23 12:33:56",
+                    "finished_at": null,
+                    "id": "b0870d01-9877-436e-a2b6-462476db4cbc",
+                    "model": "model-two",
+                    "node_id": "11111111-1111-4111-8111-111111111111",
+                    "queued_at": "2026-12-23 12:33:56",
+                    "reason": null,
+                    "server_id": "efa77ba6-5bd7-4532-bb7c-0435085b6b1c",
+                    "started_at": "2026-12-23 12:34:26",
+                    "state": "running",
+                    "token": null,
+                    "updated_at": "2026-12-23 12:33:56",
+                    "user_id": "50130c40-1a9b-4144-b4e4-bef05eff417d"
+                }
+            ],
+            "table": "project_portfolio_model_tests"
+        }
+    ],
+    "users": {
+        "other": "71956b32-1e6e-4ea3-a278-646635eddd46",
+        "owner": "5607a64e-b357-4117-aa7a-503e1b03c76e",
+        "tester_abandoned": "9a762b6b-4615-4549-89af-11068ca9b7da",
+        "tester_failed": "6e7d9d1b-2abf-4bd3-a009-fa9596a5c266",
+        "tester_queued": "3b042463-44e9-48fd-ba23-5bdfb6f9104d",
+        "tester_running": "50130c40-1a9b-4144-b4e4-bef05eff417d"
+    }
+}
